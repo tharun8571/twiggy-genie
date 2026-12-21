@@ -1,0 +1,50 @@
+from functools import lru_cache
+from pathlib import Path
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and .env file."""
+
+    APP_NAME: str = "Twiggy Genie API"
+    APP_ENV: str = "development"
+    DATABASE_URL: str = ""
+
+    model_config = SettingsConfigDict(
+        env_file=str(BACKEND_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def validate_database_url(cls, value: str) -> str:
+        if value and value.startswith("sqlite"):
+            raise ValueError("SQLite is not permitted. Use Supabase PostgreSQL.")
+        return value
+
+    def require_database_url(self) -> str:
+        """Return a normalized SQLAlchemy psycopg URL or raise if missing/placeholder."""
+        if not self.DATABASE_URL:
+            raise RuntimeError(
+                "DATABASE_URL is not set. Configure backend/.env with your Supabase PostgreSQL URI."
+            )
+        if "[YOUR-DATABASE-PASSWORD]" in self.DATABASE_URL or "YOUR_PASSWORD" in self.DATABASE_URL:
+            raise RuntimeError(
+                "DATABASE_URL still contains a placeholder password. Replace it in backend/.env."
+            )
+        url = self.DATABASE_URL
+        if url.startswith("postgresql://"):
+            url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+        elif url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql+psycopg://", 1)
+        return url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
