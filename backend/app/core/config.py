@@ -14,6 +14,32 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DATABASE_URL: str = ""
 
+    # Supabase Auth
+    SUPABASE_URL: str = ""
+    SUPABASE_ANON_KEY: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+
+    # Commerce & Delivery
+    ORDER_CONFIRMATION_EXPIRE_MINUTES: int = 10
+    HIGH_VALUE_ORDER_THRESHOLD: float = 2000.0
+    DELIVERY_AVERAGE_SPEED_KMPH: float = 25.0
+    DELIVERY_BUFFER_MINUTES: int = 5
+
+    # Background Order Simulator
+    ORDER_SIMULATOR_ENABLED: bool = False
+    ORDER_SIMULATOR_INTERVAL_SECONDS: int = 30
+
+    # Google ADK & Gemini
+    GOOGLE_API_KEY: str = ""
+    GENIE_MODEL: str = "gemini-3.5-flash-lite"
+    GOOGLE_GENAI_USE_VERTEXAI: str = "FALSE"
+    MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp"
+
+    # Cloudinary
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
