@@ -1,0 +1,98 @@
+import foodImages from "@/data/food-images.json";
+
+export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string | null;
+  description: string | null;
+  rating: number | null;
+  is_open: boolean;
+  price_band: number | null;
+}
+
+export interface Dish {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  veg_type: "veg" | "egg" | "nonveg";
+  jain_friendly: boolean;
+  spice_level: number;
+  allergens: string[];
+  price: number;
+  prep_minutes: number;
+  rating: number | null;
+}
+
+export interface CartItem {
+  id: string;
+  dish_id: string;
+  dish_name: string;
+  quantity: number;
+  unit_price: number;
+  item_total: number;
+}
+
+export interface CartData {
+  cart_id: string;
+  restaurant: { id: string; name: string; city: string; is_open: boolean } | null;
+  items: CartItem[];
+  subtotal: number;
+  total_amount: number;
+}
+
+const DISH_KEYWORDS: Array<[RegExp, string]> = [
+  [/biryani|pulao/i, "Biryani"],
+  [/dosa|idli|vada|uttapam|sambar/i, "South Indian"],
+  [/noodle|manchurian|fried rice|momos|hakka|chilli/i, "Chinese"],
+  [/gulab|jamun|brownie|custard|rasmalai|chikki|halwa|kheer|ice cream/i, "Desserts"],
+  [/chaat|samosa|pav|pani puri|bhel|tikki|pakora/i, "Street Food"],
+  [/salad|bowl|quinoa|sprout/i, "Healthy"],
+  [/paneer|dal|naan|roti|butter chicken|tikka|masala|korma|paratha/i, "North Indian"],
+];
+
+export function getFoodImage(
+  cuisine?: string | null,
+  restaurantId?: string,
+  dishId?: string,
+  dishName?: string
+): string {
+  const dishes = foodImages.dishes as Record<string, { secure_url?: string; image?: string }>;
+  if (dishId && dishes[dishId]) {
+    return dishes[dishId].secure_url || dishes[dishId].image || foodImages.fallback.image;
+  }
+  const restaurants = foodImages.restaurants as Record<string, { secure_url?: string; image?: string }>;
+  if (restaurantId && restaurants[restaurantId]) {
+    return restaurants[restaurantId].secure_url || restaurants[restaurantId].image || foodImages.fallback.image;
+  }
+  const categories = foodImages.categories as Record<string, { secure_url?: string; image?: string }>;
+  if (dishName) {
+    for (const [pattern, cat] of DISH_KEYWORDS) {
+      if (pattern.test(dishName) && categories[cat]) {
+        return categories[cat].secure_url || categories[cat].image || foodImages.fallback.image;
+      }
+    }
+  }
+  if (cuisine && categories[cuisine]) {
+    return categories[cuisine].secure_url || categories[cuisine].image || foodImages.fallback.image;
+  }
+  return foodImages.fallback.image;
+}
+
+export async function apiFetch<T>(path: string, token?: string | null, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(init?.headers as Record<string, string>),
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || data?.detail || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
