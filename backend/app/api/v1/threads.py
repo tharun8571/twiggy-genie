@@ -213,7 +213,7 @@ async def send_thread_message(
                 user_id=user_id,
                 session_id=adk_session_id,
                 new_message=content,
-                run_config=RunConfig(max_llm_calls=12, streaming_mode=StreamingMode.SSE),
+                run_config=RunConfig(max_llm_calls=6, streaming_mode=StreamingMode.SSE),
             ):
                 if event.content and event.content.parts:
                     for part in event.content.parts:

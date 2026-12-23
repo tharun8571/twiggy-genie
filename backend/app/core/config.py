@@ -35,6 +35,11 @@ class Settings(BaseSettings):
     GOOGLE_GENAI_USE_VERTEXAI: str = "FALSE"
     MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp"
 
+    # Gemini Live Voice
+    GEMINI_LIVE_MODEL: str = "gemini-live-1"
+    GEMINI_LIVE_API_VERSION: str = "v1beta"
+    GEMINI_LIVE_ENABLED: bool = True
+
     # Cloudinary
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""

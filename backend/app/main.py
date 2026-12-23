@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import agent, auth, carts, dishes, eval as eval_router, memories, orders, restaurants, threads, users
+from app.voice import router as voice_router
 from app.core.config import get_settings
 from app.core.database import check_database_connection
 from app.core.exceptions import AppError, app_error_handler
@@ -59,6 +60,7 @@ app.include_router(orders.router, prefix="/api/v1")
 app.include_router(agent.router, prefix="/api/v1")
 app.include_router(threads.router, prefix="/api/v1")
 app.include_router(memories.router, prefix="/api/v1")
+app.include_router(voice_router.router, prefix="/api/v1")
 app.include_router(eval_router.router)
 
 # Mount FastMCP Streamable HTTP server at /mcp

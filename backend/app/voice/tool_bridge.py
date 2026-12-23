@@ -1,0 +1,192 @@
+import uuid
+from typing import Any
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import AppError
+from app.models.user import User
+from app.services import cart_service, order_service, restaurant_service
+from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
+
+VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
+    {
+        "name": "search_restaurants",
+        "description": "Search restaurants by city, cuisine, minimum rating, max price band, and open status.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "city": {"type": "string"},
+                "cuisine": {"type": "string"},
+                "min_rating": {"type": "number"},
+                "max_price_band": {"type": "integer"},
+                "open_now": {"type": "boolean"},
+                "limit": {"type": "integer"},
+            },
+        },
+    },
+    {
+        "name": "get_menu",
+        "description": "Get menu dishes for a restaurant_id, annotated with the user's dietary/allergen eligibility.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "restaurant_id": {"type": "string"},
+                "search": {"type": "string"},
+                "veg_type": {"type": "string"},
+                "jain_friendly": {"type": "boolean"},
+                "max_price": {"type": "number"},
+                "limit": {"type": "integer"},
+            },
+            "required": ["restaurant_id"],
+        },
+    },
+    {
+        "name": "add_to_cart",
+        "description": "Add a dish to the user's cart.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "dish_id": {"type": "string"},
+                "quantity": {"type": "integer"},
+            },
+            "required": ["dish_id", "quantity"],
+        },
+    },
+    {
+        "name": "view_cart",
+        "description": "View the user's current cart.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "preview_order",
+        "description": "Validate cart, calculate delivery ETA, and generate a confirmation_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {"high_value_approved": {"type": "boolean"}},
+        },
+    },
+    {
+        "name": "place_order",
+        "description": "Place an order using a valid confirmation_id after explicit user confirmation.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "confirmation_id": {"type": "string"},
+                "delivery_address": {"type": "string"},
+                "high_value_approved": {"type": "boolean"},
+            },
+            "required": ["confirmation_id"],
+        },
+    },
+    {
+        "name": "track_order",
+        "description": "Track an existing order by order_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string"}},
+            "required": ["order_id"],
+        },
+    },
+    {
+        "name": "cancel_order",
+        "description": "Cancel an eligible order by order_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string"}},
+            "required": ["order_id"],
+        },
+    },
+]
+
+
+def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Execute one of the 8 Commerce tools for the authenticated voice user."""
+    try:
+        if name == "search_restaurants":
+            rows = restaurant_service.list_restaurants(
+                db,
+                city=args.get("city") or user.city,
+                cuisine=args.get("cuisine"),
+                min_rating=args.get("min_rating"),
+                max_price_band=args.get("max_price_band"),
+                open_only=args.get("open_now", True),
+                limit=min(max(1, int(args.get("limit", 10))), 50),
+            )
+            return {
+                "success": True,
+                "restaurants": [
+                    {
+                        "id": r.id,
+                        "name": r.name,
+                        "city": r.city,
+                        "cuisine": r.cuisine,
+                        "rating": float(r.rating) if r.rating is not None else None,
+                        "is_open": r.is_open,
+                    }
+                    for r in rows
+                ],
+            }
+
+        if name == "get_menu":
+            rest = restaurant_service.get_restaurant_or_404(db, args["restaurant_id"])
+            dishes = restaurant_service.list_dishes(
+                db,
+                restaurant_id=rest.id,
+                q=args.get("search"),
+                veg_type=args.get("veg_type"),
+                jain_friendly=args.get("jain_friendly"),
+                max_price=args.get("max_price"),
+                limit=min(max(1, int(args.get("limit", 25))), 50),
+            )
+            user_allergens = normalize_allergens(user.allergens)
+            out = []
+            for d in dishes:
+                ok, reason = is_dish_allowed_for_diet(d, user.diet)
+                matched = sorted(user_allergens & normalize_allergens(d.allergens))
+                out.append(
+                    {
+                        "id": d.id,
+                        "name": d.name,
+                        "price": float(d.price),
+                        "veg_type": d.veg_type,
+                        "eligible": ok and not matched,
+                        "reason": reason or (f"Allergens: {', '.join(matched)}" if matched else None),
+                    }
+                )
+            return {"success": True, "restaurant": rest.name, "dishes": out}
+
+        if name == "add_to_cart":
+            return {"success": True, "cart": cart_service.add_item_to_cart(db, user, args["dish_id"], int(args.get("quantity", 1)))}
+
+        if name == "view_cart":
+            cart = cart_service.get_or_create_active_cart(db, user.id)
+            return {"success": True, "cart": cart_service.build_cart_response(db, cart)}
+
+        if name == "preview_order":
+            return {"success": True, "preview": order_service.preview_order(db, user, bool(args.get("high_value_approved", False)))}
+
+        if name == "place_order":
+            conf_id = uuid.UUID(args["confirmation_id"])
+            if args.get("high_value_approved"):
+                from app.models.order_confirmation import OrderConfirmation
+                conf = db.get(OrderConfirmation, conf_id)
+                if conf and conf.user_id == user.id:
+                    conf.high_value_approved = True
+                    db.commit()
+            return {
+                "success": True,
+                "order": order_service.place_order(
+                    db, user, conf_id, delivery_address=args.get("delivery_address")
+                ),
+            }
+
+        if name == "track_order":
+            o = order_service.get_user_order(db, user, uuid.UUID(args["order_id"]))
+            return {"success": True, "order_id": str(o.id), "status": o.status, "eta_minutes": o.estimated_delivery_minutes}
+
+        if name == "cancel_order":
+            o = order_service.cancel_user_order(db, user, uuid.UUID(args["order_id"]))
+            return {"success": True, "order_id": str(o.id), "status": o.status}
+
+        raise AppError(status_code=400, code="UNKNOWN_TOOL", message=f"Tool '{name}' is not allowed.")
+    except AppError as exc:
+        return {"success": False, "error": {"code": exc.code, "message": exc.message, "details": exc.details}}

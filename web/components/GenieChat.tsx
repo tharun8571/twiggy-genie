@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Bot, Brain, MessageSquare, Mic, Plus, Send, Sparkles, Trash2, Wrench, X } from "lucide-react";
 import { API_BASE, apiFetch } from "@/lib/api";
+import { VoicePanel } from "@/components/voice/VoicePanel";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -42,6 +43,7 @@ export function GenieChat({ token, onCartMutated, inline = false }: GenieChatPro
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [showMemories, setShowMemories] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -379,7 +381,12 @@ export function GenieChat({ token, onCartMutated, inline = false }: GenieChatPro
               }}
               className="flex items-center gap-2 border-t border-[#303030] bg-[#1B1B1B] p-3"
             >
-              <button type="button" title="Voice coming soon" className="rounded-lg p-2 text-[#A5A5A5] hover:bg-[#242424]">
+              <button
+                type="button"
+                onClick={() => setVoiceOpen(true)}
+                title="Start Gemini Live Voice"
+                className="rounded-lg p-2 text-[#F5A623] hover:bg-[#242424]"
+              >
                 <Mic className="h-4 w-4" />
               </button>
               <input
@@ -399,6 +406,30 @@ export function GenieChat({ token, onCartMutated, inline = false }: GenieChatPro
           </div>
         </div>
       )}
+      <VoicePanel
+        open={voiceOpen}
+        onClose={() => {
+          setVoiceOpen(false);
+          setTimeout(() => {
+            loadThreads();
+          }, 500);
+        }}
+        token={token}
+        threadId={activeThreadId}
+        onCartMutated={onCartMutated}
+        recentMessages={messages.slice(-12).map((m) => ({ role: m.role, content: m.content }))}
+        onTranscript={(role, content) =>
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.role === role) {
+              const copy = [...prev];
+              copy[copy.length - 1] = { ...last, content: `${last.content} ${content}`.trim() };
+              return copy;
+            }
+            return [...prev, { role, content }];
+          })
+        }
+      />
     </>
   );
 }
