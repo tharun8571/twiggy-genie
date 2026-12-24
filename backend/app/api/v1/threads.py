@@ -15,6 +15,8 @@ from app.agent.genie_agent import build_genie_runner, get_session_service
 from app.api.dependencies import get_bearer_token, get_current_user
 from app.core.database import get_db, get_session_factory
 from app.core.exceptions import AppError
+from app.guardrails.input_gateway import validate_user_input
+from app.guardrails.output_validator import PostGenerationOutputGuard, SAFE_FALLBACK_MESSAGE
 from app.models.conversation import ConversationMessage, ConversationThread
 from app.models.user import User
 from app.services.memory_service import extract_and_save_memories, format_memories_for_prompt
@@ -176,21 +178,26 @@ async def send_thread_message(
     user_id = str(current_user.id)
     adk_session_id = thread.adk_session_id
 
+    guard = validate_user_input(payload.message, user_id=user_id)
+    if not guard.allowed:
+        raise AppError(status_code=400, code=guard.category.upper(), message=guard.reason or "Blocked by input guardrail.")
+    clean_message = guard.sanitized_input
+
     # Persist user message immediately
     user_msg = ConversationMessage(
         thread_id=thread.id,
         user_id=current_user.id,
         role="user",
-        content=payload.message,
+        content=clean_message,
         meta={},
     )
     db.add(user_msg)
     if thread.title == "New Chat":
-        thread.title = payload.message.strip()[:50]
+        thread.title = clean_message[:50]
     thread.updated_at = datetime.now(timezone.utc)
     db.commit()
 
-    extract_and_save_memories(db, current_user.id, payload.message, thread.id)
+    extract_and_save_memories(db, current_user.id, clean_message, thread.id)
     memory_context = format_memories_for_prompt(db, current_user.id)
 
     runner, toolset = build_genie_runner(token, memory_context=memory_context)
@@ -208,7 +215,7 @@ async def send_thread_message(
         final_text = ""
         tools_used: list[str] = []
         try:
-            content = types.Content(role="user", parts=[types.Part.from_text(text=payload.message)])
+            content = types.Content(role="user", parts=[types.Part.from_text(text=clean_message)])
             async for event in runner.run_async(
                 user_id=user_id,
                 session_id=adk_session_id,
@@ -223,8 +230,18 @@ async def send_thread_message(
                         elif part.function_response:
                             yield _sse("tool_completed", {"tool": part.function_response.name})
                         elif part.text:
-                            final_text += part.text
-                            yield _sse("text", {"delta": part.text})
+                            if not getattr(event, "partial", True) and final_text:
+                                continue
+                            guard_out = PostGenerationOutputGuard.validate(part.text)
+                            if guard_out.decision == "BLOCK":
+                                final_text = SAFE_FALLBACK_MESSAGE
+                                yield _sse("text", {"delta": SAFE_FALLBACK_MESSAGE})
+                                break
+                            final_text += guard_out.sanitized_text
+                            yield _sse("text", {"delta": guard_out.sanitized_text})
+
+            final_guard = PostGenerationOutputGuard.validate(final_text)
+            final_text = final_guard.sanitized_text
 
             # Persist assistant message
             SessionLocal = get_session_factory()

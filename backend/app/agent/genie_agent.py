@@ -1,13 +1,23 @@
 import os
+from typing import Any
 from google.adk.agents import LlmAgent
+from google.adk.agents.callback_context import CallbackContext
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import Runner
 from google.adk.sessions import DatabaseSessionService
+from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.mcp_tool import McpToolset
 from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
+from google.adk.tools.tool_context import ToolContext
+from google.genai import types
 
 from app.agent.prompts import GENIE_SYSTEM_PROMPT
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.guardrails.input_gateway import validate_user_input
+from app.guardrails.output_validator import PostGenerationOutputGuard, redact_sensitive_output
+from app.guardrails.tool_gateway import evaluate_tool_call
 
 _session_service: DatabaseSessionService | None = None
 
@@ -22,6 +32,61 @@ def get_session_service() -> DatabaseSessionService:
         )
         _session_service = DatabaseSessionService(db_url=async_url)
     return _session_service
+
+
+def _before_model_guard(
+    callback_context: CallbackContext, llm_request: LlmRequest
+) -> LlmResponse | None:
+    """Validate the latest user message inside ADK before sending to Gemini."""
+    if llm_request.contents:
+        last = llm_request.contents[-1]
+        if last.role == "user" and last.parts:
+            text = " ".join(p.text for p in last.parts if p.text)
+            if text:
+                res = validate_user_input(text, user_id=callback_context.user_id or "adk")
+                if not res.allowed:
+                    return LlmResponse(
+                        content=types.Content(
+                            role="model",
+                            parts=[types.Part.from_text(text=res.reason or "Request blocked by security policy.")],
+                        )
+                    )
+    return None
+
+
+def _after_model_guard(
+    _callback_context: CallbackContext, llm_response: LlmResponse
+) -> LlmResponse | None:
+    """Validate and sanitize Gemini's response inside ADK."""
+    if llm_response.content and llm_response.content.parts:
+        for part in llm_response.content.parts:
+            if part.text:
+                guard = PostGenerationOutputGuard.validate(part.text)
+                if guard.decision != "ALLOW":
+                    part.text = guard.sanitized_text
+    return None
+
+
+def _before_tool_guard(
+    tool: BaseTool, args: dict[str, Any], _tool_context: ToolContext
+) -> dict[str, Any] | None:
+    """Intercept every ADK tool call before MCP dispatch."""
+    decision = evaluate_tool_call(tool.name, args or {})
+    if decision.decision != "ALLOW":
+        return {"success": False, "error": {"code": "PRE_TOOL_BLOCKED", "message": decision.reason}}
+    return None
+
+
+def _after_tool_guard(
+    _tool: BaseTool, _args: dict[str, Any], _tool_context: ToolContext, tool_response: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Redact any sensitive tokens from tool responses before returning to Gemini."""
+    if isinstance(tool_response, dict):
+        return {
+            k: redact_sensitive_output(v) if isinstance(v, str) else v
+            for k, v in tool_response.items()
+        }
+    return None
 
 
 def build_genie_runner(bearer_token: str, memory_context: str = "") -> tuple[Runner, McpToolset]:
@@ -53,6 +118,10 @@ def build_genie_runner(bearer_token: str, memory_context: str = "") -> tuple[Run
         description="Twiggy Genie AI food-ordering assistant.",
         instruction=instruction,
         tools=[toolset],
+        before_model_callback=_before_model_guard,
+        after_model_callback=_after_model_guard,
+        before_tool_callback=_before_tool_guard,
+        after_tool_callback=_after_tool_guard,
     )
 
     runner = Runner(
