@@ -6,7 +6,7 @@ from app.api.dependencies import get_bearer_token, get_current_user
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.user import DietType
-from app.services.auth_service import login_user, logout_user, register_user, send_password_reset
+from app.services.auth_service import login_user, logout_user, refresh_user_session, register_user, send_password_reset
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -29,6 +29,10 @@ class LoginRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     email: EmailStr
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
 
 
 def _serialize_user(user: User) -> dict:
@@ -66,6 +70,11 @@ def logout(token: str = Depends(get_bearer_token)) -> dict:
 @router.post("/reset-password")
 def reset_password(payload: ResetPasswordRequest) -> dict:
     return send_password_reset(payload.email)
+
+
+@router.post("/refresh")
+def refresh(payload: RefreshRequest) -> dict:
+    return refresh_user_session(payload.refresh_token)
 
 
 @router.get("/me")

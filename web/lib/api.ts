@@ -67,6 +67,13 @@ export function getFoodImage(
   if (restaurantId && restaurants[restaurantId]) {
     return restaurants[restaurantId].secure_url || restaurants[restaurantId].image || foodImages.fallback.image;
   }
+  const baseDishes = (foodImages as { base_dishes?: Record<string, { secure_url?: string }> }).base_dishes;
+  if (dishName && baseDishes) {
+    const cleanName = dishName.replace(/\s*\((Regular|Large|Special|Combo)\)\s*$/i, "").trim();
+    if (baseDishes[cleanName]?.secure_url) {
+      return baseDishes[cleanName].secure_url!;
+    }
+  }
   const categories = foodImages.categories as Record<string, { secure_url?: string; image?: string }>;
   if (dishName) {
     for (const [pattern, cat] of DISH_KEYWORDS) {
@@ -81,6 +88,29 @@ export function getFoodImage(
   return foodImages.fallback.image;
 }
 
+async function tryRefreshToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const rt = localStorage.getItem("twiggy_refresh_token");
+  if (!rt) return null;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: rt }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.access_token) {
+      localStorage.setItem("twiggy_token", data.access_token);
+      if (data.refresh_token) localStorage.setItem("twiggy_refresh_token", data.refresh_token);
+      return data.access_token;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function apiFetch<T>(path: string, token?: string | null, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -89,7 +119,14 @@ export async function apiFetch<T>(path: string, token?: string | null, init?: Re
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  let res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  if (res.status === 401 && token) {
+    const newToken = await tryRefreshToken();
+    if (newToken) {
+      headers["Authorization"] = `Bearer ${newToken}`;
+      res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+    }
+  }
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data?.error?.message || data?.detail || `Request failed (${res.status})`);

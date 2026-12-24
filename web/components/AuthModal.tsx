@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api";
 interface AuthModalProps {
   open: boolean;
   onClose: () => void;
-  onSuccess: (token: string, user: { name?: string; email: string; diet?: string }) => void;
+  onSuccess: (token: string, user: { name?: string; email: string; diet?: string }, refreshToken?: string | null) => void;
 }
 
 export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
@@ -40,12 +40,12 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
         return;
       }
       if (mode === "login") {
-        const res = await apiFetch<{ access_token: string; user: { name?: string; email: string; diet?: string } }>(
+        const res = await apiFetch<{ access_token: string; refresh_token?: string | null; user: { name?: string; email: string; diet?: string } }>(
           "/api/v1/auth/login",
           null,
           { method: "POST", body: JSON.stringify({ email, password }) }
         );
-        onSuccess(res.access_token, res.user);
+        onSuccess(res.access_token, res.user, res.refresh_token);
         onClose();
       } else {
         const allergenList = allergens
@@ -54,6 +54,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           .filter(Boolean);
         const res = await apiFetch<{
           access_token: string | null;
+          refresh_token?: string | null;
           email_confirmation_required?: boolean;
           user: { name?: string; email: string; diet?: string };
         }>("/api/v1/auth/register", null, {
@@ -61,7 +62,7 @@ export function AuthModal({ open, onClose, onSuccess }: AuthModalProps) {
           body: JSON.stringify({ name, email, password, city, diet, allergens: allergenList }),
         });
         if (res.access_token) {
-          onSuccess(res.access_token, res.user);
+          onSuccess(res.access_token, res.user, res.refresh_token);
           onClose();
         } else {
           setError("Account created! Please check your email to confirm, then sign in.");

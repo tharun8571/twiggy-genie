@@ -169,6 +169,10 @@ export function GenieChat({ token, onCartMutated, inline = false }: GenieChatPro
         body: JSON.stringify({ message: userMsg }),
       });
 
+      if (!res.ok) {
+        const errData = await res.json().catch(() => null);
+        throw new Error(errData?.error?.message || errData?.detail || `Request failed (${res.status})`);
+      }
       if (!res.body) throw new Error("No stream body");
       const reader = res.body.getReader();
       const decoder = new TextDecoder();

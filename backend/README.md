@@ -48,3 +48,20 @@ uvicorn app.main:app --reload
 Health endpoints:
 - `GET /health` — Application liveness
 - `GET /health/db` — Live Supabase PostgreSQL connectivity check
+
+## Test Token & Remote MCP (`/mcp`)
+
+### 1. Get a Test Bearer Token (`POST /api/eval/token`)
+Start the backend (`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`) and request a fresh evaluation user token:
+
+```powershell
+(Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/eval/token" -ContentType "application/json" -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}').token
+```
+
+Supported `diet` values: `veg`, `jain`, `eggetarian`, `nonveg`.
+
+### 2. Connect to the MCP Server (`/mcp`)
+- **Transport**: Streamable HTTP
+- **URL**: `http://127.0.0.1:8000/mcp`
+- **Header**: `Authorization: Bearer <token>`
+- **Tools**: `search_restaurants`, `get_menu`, `add_to_cart`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `get_order_timeline`, `cancel_order`

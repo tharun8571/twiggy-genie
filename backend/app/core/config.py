@@ -36,9 +36,20 @@ class Settings(BaseSettings):
     MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp"
 
     # Gemini Live Voice
-    GEMINI_LIVE_MODEL: str = "gemini-live-1"
+    GEMINI_LIVE_MODEL: str = "gemini-3.8-live"
     GEMINI_LIVE_API_VERSION: str = "v1beta"
     GEMINI_LIVE_ENABLED: bool = True
+
+    # Redis (Upstash / Redis-compatible)
+    REDIS_ENABLED: bool = False
+    REDIS_URL: str = ""
+    REDIS_SOCKET_CONNECT_TIMEOUT: int = 3
+    REDIS_SOCKET_TIMEOUT: int = 3
+    REDIS_CACHE_ENABLED: bool = True
+    REDIS_RATE_LIMIT_ENABLED: bool = True
+    REDIS_RESTAURANT_CACHE_TTL: int = 300
+    REDIS_MENU_CACHE_TTL: int = 180
+    REDIS_DISH_CACHE_TTL: int = 300
 
     # Cloudinary
     CLOUDINARY_CLOUD_NAME: str = ""

@@ -39,6 +39,7 @@ export default function ChatHomePage() {
 
   const handleLogout = () => {
     localStorage.removeItem("twiggy_token");
+    localStorage.removeItem("twiggy_refresh_token");
     setToken(null);
     setUserEmail(null);
     setCart(null);
@@ -118,8 +119,9 @@ export default function ChatHomePage() {
       <AuthModal
         open={authOpen}
         onClose={() => setAuthOpen(false)}
-        onSuccess={async (tok, usr) => {
+        onSuccess={async (tok, usr, rt) => {
           localStorage.setItem("twiggy_token", tok);
+          if (rt) localStorage.setItem("twiggy_refresh_token", rt);
           setToken(tok);
           setUserEmail(usr.email);
           await refreshCart(tok);

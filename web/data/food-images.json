@@ -63,5 +63,237 @@
     "image": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80",
     "source_url": "https://unsplash.com/photos/food-table",
     "format": "webp"
+  },
+  "base_dishes": {
+    "Aloo Paratha": {
+      "public_id": "twiggy-genie/base_dishes/aloo-paratha",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052355/twiggy-genie/base_dishes/aloo-paratha.webp",
+      "format": "webp"
+    },
+    "Bhel Puri": {
+      "public_id": "twiggy-genie/base_dishes/bhel-puri",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052357/twiggy-genie/base_dishes/bhel-puri.webp",
+      "format": "webp"
+    },
+    "Butter Chicken": {
+      "public_id": "twiggy-genie/base_dishes/butter-chicken",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052358/twiggy-genie/base_dishes/butter-chicken.webp",
+      "format": "webp"
+    },
+    "Chettinad Chicken": {
+      "public_id": "twiggy-genie/base_dishes/chettinad-chicken",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052359/twiggy-genie/base_dishes/chettinad-chicken.webp",
+      "format": "webp"
+    },
+    "Chicken 65": {
+      "public_id": "twiggy-genie/base_dishes/chicken-65",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052360/twiggy-genie/base_dishes/chicken-65.webp",
+      "format": "webp"
+    },
+    "Chicken Kathi Roll": {
+      "public_id": "twiggy-genie/base_dishes/chicken-kathi-roll",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052361/twiggy-genie/base_dishes/chicken-kathi-roll.webp",
+      "format": "webp"
+    },
+    "Chilli Paneer": {
+      "public_id": "twiggy-genie/base_dishes/chilli-paneer",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052362/twiggy-genie/base_dishes/chilli-paneer.webp",
+      "format": "webp"
+    },
+    "Chocolate Brownie": {
+      "public_id": "twiggy-genie/base_dishes/chocolate-brownie",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052364/twiggy-genie/base_dishes/chocolate-brownie.webp",
+      "format": "webp"
+    },
+    "Chole Bhature": {
+      "public_id": "twiggy-genie/base_dishes/chole-bhature",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052365/twiggy-genie/base_dishes/chole-bhature.webp",
+      "format": "webp"
+    },
+    "Dal Makhani": {
+      "public_id": "twiggy-genie/base_dishes/dal-makhani",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052366/twiggy-genie/base_dishes/dal-makhani.webp",
+      "format": "webp"
+    },
+    "Egg Fried Rice": {
+      "public_id": "twiggy-genie/base_dishes/egg-fried-rice",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052368/twiggy-genie/base_dishes/egg-fried-rice.webp",
+      "format": "webp"
+    },
+    "Filter Coffee": {
+      "public_id": "twiggy-genie/base_dishes/filter-coffee",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052368/twiggy-genie/base_dishes/filter-coffee.webp",
+      "format": "webp"
+    },
+    "Fruit Custard": {
+      "public_id": "twiggy-genie/base_dishes/fruit-custard",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052370/twiggy-genie/base_dishes/fruit-custard.webp",
+      "format": "webp"
+    },
+    "Ghee Roast Dosa": {
+      "public_id": "twiggy-genie/base_dishes/ghee-roast-dosa",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052371/twiggy-genie/base_dishes/ghee-roast-dosa.webp",
+      "format": "webp"
+    },
+    "Gulab Jamun": {
+      "public_id": "twiggy-genie/base_dishes/gulab-jamun",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052372/twiggy-genie/base_dishes/gulab-jamun.webp",
+      "format": "webp"
+    },
+    "Hakka Noodles": {
+      "public_id": "twiggy-genie/base_dishes/hakka-noodles",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052374/twiggy-genie/base_dishes/hakka-noodles.webp",
+      "format": "webp"
+    },
+    "Hyderabadi Chicken Biryani": {
+      "public_id": "twiggy-genie/base_dishes/hyderabadi-chicken-biryani",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052375/twiggy-genie/base_dishes/hyderabadi-chicken-biryani.webp",
+      "format": "webp"
+    },
+    "Idli Sambar": {
+      "public_id": "twiggy-genie/base_dishes/idli-sambar",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052377/twiggy-genie/base_dishes/idli-sambar.webp",
+      "format": "webp"
+    },
+    "Jowar Bhakri Thali": {
+      "public_id": "twiggy-genie/base_dishes/jowar-bhakri-thali",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052380/twiggy-genie/base_dishes/jowar-bhakri-thali.webp",
+      "format": "webp"
+    },
+    "Kaju Katli": {
+      "public_id": "twiggy-genie/base_dishes/kaju-katli",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052381/twiggy-genie/base_dishes/kaju-katli.webp",
+      "format": "webp"
+    },
+    "Masala Chai": {
+      "public_id": "twiggy-genie/base_dishes/masala-chai",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052383/twiggy-genie/base_dishes/masala-chai.webp",
+      "format": "webp"
+    },
+    "Masala Dosa": {
+      "public_id": "twiggy-genie/base_dishes/masala-dosa",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052384/twiggy-genie/base_dishes/masala-dosa.webp",
+      "format": "webp"
+    },
+    "Medu Vada": {
+      "public_id": "twiggy-genie/base_dishes/medu-vada",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052395/twiggy-genie/base_dishes/medu-vada.webp",
+      "format": "webp"
+    },
+    "Misal Pav": {
+      "public_id": "twiggy-genie/base_dishes/misal-pav",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052396/twiggy-genie/base_dishes/misal-pav.webp",
+      "format": "webp"
+    },
+    "Mutton Biryani": {
+      "public_id": "twiggy-genie/base_dishes/mutton-biryani",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052397/twiggy-genie/base_dishes/mutton-biryani.webp",
+      "format": "webp"
+    },
+    "Mysore Masala Dosa": {
+      "public_id": "twiggy-genie/base_dishes/mysore-masala-dosa",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052399/twiggy-genie/base_dishes/mysore-masala-dosa.webp",
+      "format": "webp"
+    },
+    "Onion Uttapam": {
+      "public_id": "twiggy-genie/base_dishes/onion-uttapam",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052400/twiggy-genie/base_dishes/onion-uttapam.webp",
+      "format": "webp"
+    },
+    "Palak Paneer": {
+      "public_id": "twiggy-genie/base_dishes/palak-paneer",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052402/twiggy-genie/base_dishes/palak-paneer.webp",
+      "format": "webp"
+    },
+    "Paneer Butter Masala": {
+      "public_id": "twiggy-genie/base_dishes/paneer-butter-masala",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052402/twiggy-genie/base_dishes/paneer-butter-masala.webp",
+      "format": "webp"
+    },
+    "Paneer Tikka": {
+      "public_id": "twiggy-genie/base_dishes/paneer-tikka",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052403/twiggy-genie/base_dishes/paneer-tikka.webp",
+      "format": "webp"
+    },
+    "Pani Puri": {
+      "public_id": "twiggy-genie/base_dishes/pani-puri",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052404/twiggy-genie/base_dishes/pani-puri.webp",
+      "format": "webp"
+    },
+    "Pav Bhaji": {
+      "public_id": "twiggy-genie/base_dishes/pav-bhaji",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052406/twiggy-genie/base_dishes/pav-bhaji.webp",
+      "format": "webp"
+    },
+    "Peanut Chikki": {
+      "public_id": "twiggy-genie/base_dishes/peanut-chikki",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052407/twiggy-genie/base_dishes/peanut-chikki.webp",
+      "format": "webp"
+    },
+    "Poha": {
+      "public_id": "twiggy-genie/base_dishes/poha",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052408/twiggy-genie/base_dishes/poha.webp",
+      "format": "webp"
+    },
+    "Rasmalai": {
+      "public_id": "twiggy-genie/base_dishes/rasmalai",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052409/twiggy-genie/base_dishes/rasmalai.webp",
+      "format": "webp"
+    },
+    "Rava Dosa": {
+      "public_id": "twiggy-genie/base_dishes/rava-dosa",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052411/twiggy-genie/base_dishes/rava-dosa.webp",
+      "format": "webp"
+    },
+    "Samosa Chaat": {
+      "public_id": "twiggy-genie/base_dishes/samosa-chaat",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052412/twiggy-genie/base_dishes/samosa-chaat.webp",
+      "format": "webp"
+    },
+    "Schezwan Fried Rice": {
+      "public_id": "twiggy-genie/base_dishes/schezwan-fried-rice",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052413/twiggy-genie/base_dishes/schezwan-fried-rice.webp",
+      "format": "webp"
+    },
+    "Spring Rolls": {
+      "public_id": "twiggy-genie/base_dishes/spring-rolls",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052414/twiggy-genie/base_dishes/spring-rolls.webp",
+      "format": "webp"
+    },
+    "Tandoori Chicken": {
+      "public_id": "twiggy-genie/base_dishes/tandoori-chicken",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052416/twiggy-genie/base_dishes/tandoori-chicken.webp",
+      "format": "webp"
+    },
+    "Vada Pav": {
+      "public_id": "twiggy-genie/base_dishes/vada-pav",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052418/twiggy-genie/base_dishes/vada-pav.webp",
+      "format": "webp"
+    },
+    "Veg Biryani": {
+      "public_id": "twiggy-genie/base_dishes/veg-biryani",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052420/twiggy-genie/base_dishes/veg-biryani.webp",
+      "format": "webp"
+    },
+    "Veg Manchurian": {
+      "public_id": "twiggy-genie/base_dishes/veg-manchurian",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052422/twiggy-genie/base_dishes/veg-manchurian.webp",
+      "format": "webp"
+    },
+    "Veg Noodles": {
+      "public_id": "twiggy-genie/base_dishes/veg-noodles",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052423/twiggy-genie/base_dishes/veg-noodles.webp",
+      "format": "webp"
+    },
+    "Veg Pulao": {
+      "public_id": "twiggy-genie/base_dishes/veg-pulao",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052424/twiggy-genie/base_dishes/veg-pulao.webp",
+      "format": "webp"
+    },
+    "Veg Thali": {
+      "public_id": "twiggy-genie/base_dishes/veg-thali",
+      "secure_url": "https://res.cloudinary.com/onykqoce/image/upload/v1798052425/twiggy-genie/base_dishes/veg-thali.webp",
+      "format": "webp"
+    }
   }
 }

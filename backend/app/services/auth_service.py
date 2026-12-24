@@ -104,6 +104,23 @@ def send_password_reset(email: str) -> dict:
     return {"status": "reset_email_sent", "email": email}
 
 
+def refresh_user_session(refresh_token: str) -> dict:
+    """Refresh an expired Supabase access token using a refresh token."""
+    sb = get_supabase_client()
+    try:
+        res = sb.auth.refresh_session(refresh_token)
+    except Exception as exc:
+        raise AppError(status_code=401, code="REFRESH_FAILED", message="Session expired. Please sign in again.") from exc
+    if not res.session:
+        raise AppError(status_code=401, code="REFRESH_FAILED", message="Session expired. Please sign in again.")
+    return {
+        "access_token": res.session.access_token,
+        "refresh_token": res.session.refresh_token,
+        "token_type": "bearer",
+        "expires_in": res.session.expires_in,
+    }
+
+
 def provision_eval_token(
     db: Session,
     *,

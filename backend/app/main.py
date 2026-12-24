@@ -13,6 +13,7 @@ from app.voice import router as voice_router
 from app.core.config import get_settings
 from app.core.database import check_database_connection
 from app.core.exceptions import AppError, app_error_handler
+from app.core.redis_client import close_redis, get_redis, init_redis
 from app.mcp.server import mcp
 from app.services.simulator import run_order_simulator
 
@@ -26,10 +27,12 @@ async def lifespan(app_instance: FastAPI):
     sim_task = None
     if settings.ORDER_SIMULATOR_ENABLED:
         sim_task = asyncio.create_task(run_order_simulator(stop_event))
+    await init_redis()
     async with mcp_app.lifespan(app_instance):
         try:
             yield
         finally:
+            await close_redis()
             if sim_task is not None:
                 stop_event.set()
                 await sim_task
@@ -84,3 +87,16 @@ def database_health_check() -> dict[str, str]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Database connection failed: {type(exc).__name__}",
         ) from exc
+
+
+@app.get("/health/redis", tags=["health"])
+async def redis_health_check() -> dict[str, str]:
+    """Report Redis availability without failing core app health."""
+    client = get_redis()
+    if client is None:
+        return {"status": "disabled", "backend": "in_memory_fallback"}
+    try:
+        await client.ping()
+        return {"status": "ok", "backend": "redis"}
+    except Exception:
+        return {"status": "unavailable", "backend": "in_memory_fallback"}
