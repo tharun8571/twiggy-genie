@@ -17,6 +17,7 @@ from app.models.user import User
 from app.services.cart_service import get_or_create_active_cart
 from app.services.delivery_service import estimate_delivery_eta
 from app.services.dietary_service import validate_dish_for_user
+from app.services.memory_service import save_order_memory
 
 VALID_TRANSITIONS = {
     "PLACED": {"ACCEPTED", "CANCELLED"},
@@ -75,6 +76,9 @@ def preview_order(db: Session, user: User, high_value_approved: bool = False) ->
 
     requires_high_value_approval = float(subtotal) > settings.HIGH_VALUE_ORDER_THRESHOLD
     approved = high_value_approved if requires_high_value_approval else True
+    budget_exceeded = (
+        user.default_budget is not None and float(subtotal) > float(user.default_budget)
+    )
 
     expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.ORDER_CONFIRMATION_EXPIRE_MINUTES)
     confirmation = OrderConfirmation(
@@ -107,6 +111,8 @@ def preview_order(db: Session, user: User, high_value_approved: bool = False) ->
         "total_amount": float(subtotal),
         "requires_high_value_approval": requires_high_value_approval,
         "high_value_approved": approved,
+        "budget_exceeded": budget_exceeded,
+        "user_budget": float(user.default_budget) if user.default_budget is not None else None,
         "validation_status": "valid",
     }
 
@@ -181,6 +187,11 @@ def place_order(
     db.commit()
     db.refresh(order)
 
+    try:
+        save_order_memory(db, user.id, restaurant.name, [d.name for d, _ in pairs])
+    except Exception:
+        pass
+
     return {
         "order_id": str(order.id),
         "status": order.status,
@@ -226,3 +237,34 @@ def cancel_user_order(db: Session, user: User, order_id: uuid.UUID) -> Order:
     db.commit()
     db.refresh(order)
     return order
+
+
+STATUS_MESSAGES = {
+    "PLACED": "Order placed and waiting for confirmation.",
+    "ACCEPTED": "Restaurant accepted your order.",
+    "PREPARING": "Your food is being prepared.",
+    "OUT_FOR_DELIVERY": "Your order is out for delivery.",
+    "DELIVERED": "Order delivered. Enjoy your meal!",
+    "CANCELLED": "Order was cancelled.",
+}
+
+
+def build_order_timeline(order: Order, limit: int = 50) -> list[dict]:
+    """Build chronological tracking events from durable status_history."""
+    history = list(order.status_history or [])
+    events = []
+    for idx, entry in enumerate(history[:limit]):
+        st = entry.get("status", order.status)
+        prev = history[idx - 1].get("status") if idx > 0 else None
+        events.append(
+            {
+                "event_id": f"{order.id}:{idx}",
+                "order_id": str(order.id),
+                "previous_status": prev,
+                "new_status": st,
+                "message": STATUS_MESSAGES.get(st, f"Order status: {st}"),
+                "created_at": entry.get("at") or order.created_at.isoformat(),
+                "demo_mode": get_settings().ORDER_SIMULATOR_ENABLED,
+            }
+        )
+    return events

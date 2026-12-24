@@ -8,10 +8,12 @@ EXPECTED_TOOLS = {
     "search_restaurants",
     "get_menu",
     "add_to_cart",
+    "clear_cart",
     "view_cart",
     "preview_order",
     "place_order",
     "track_order",
+    "get_order_timeline",
     "cancel_order",
 }
 
@@ -20,7 +22,7 @@ def test_exactly_eight_mcp_tools_registered() -> None:
     tools = asyncio.run(mcp.list_tools())
     names = {t.name for t in tools}
     assert names == EXPECTED_TOOLS
-    assert len(tools) == 8
+    assert len(tools) == 10
 
 
 def test_mcp_endpoint_requires_bearer_token() -> None:

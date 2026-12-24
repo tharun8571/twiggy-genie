@@ -90,3 +90,24 @@ def clear_user_memories(db: Session, user_id: uuid.UUID) -> int:
     res = db.execute(delete(GenieUserMemory).where(GenieUserMemory.user_id == user_id))
     db.commit()
     return res.rowcount
+
+
+def save_order_memory(
+    db: Session, user_id: uuid.UUID, restaurant_name: str, dish_names: list[str]
+) -> None:
+    """Record the user's latest ordered restaurant and dishes into genie_user_memories."""
+    entries = {
+        "favorite_restaurant": restaurant_name,
+        "usual_dishes": dish_names[:5],
+    }
+    for key, val in entries.items():
+        stmt = (
+            pg_insert(GenieUserMemory)
+            .values(user_id=user_id, memory_key=key, memory_value=val)
+            .on_conflict_do_update(
+                index_elements=["user_id", "memory_key"],
+                set_={"memory_value": val},
+            )
+        )
+        db.execute(stmt)
+    db.commit()

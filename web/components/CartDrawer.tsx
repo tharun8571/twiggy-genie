@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Minus, Plus, ShoppingBag, Trash2, X, CheckCircle2 } from "lucide-react";
 import { apiFetch, CartData } from "@/lib/api";
+import { OrderTrackingCard } from "@/components/OrderTrackingCard";
 
 interface CartDrawerProps {
   open: boolean;
@@ -112,11 +113,14 @@ export function CartDrawer({ open, onClose, cart, token, onRefreshCart }: CartDr
           {error && <div className="mb-3 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{error}</div>}
 
           {placedOrder && (
-            <div className="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
-              <div className="flex items-center gap-2 font-semibold text-emerald-300">
-                <CheckCircle2 className="h-4 w-4" /> Order Placed!
+            <div className="mb-4 space-y-3">
+              <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
+                <div className="flex items-center gap-2 font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4" /> Order Placed!
+                </div>
+                <p className="mt-1 text-[#A5A5A5]">Order ID: {placedOrder.order_id.slice(0, 8)}... · ₹{placedOrder.total_amount}</p>
               </div>
-              <p className="mt-1 text-[#A5A5A5]">Order ID: {placedOrder.order_id.slice(0, 8)}... · ₹{placedOrder.total_amount}</p>
+              <OrderTrackingCard orderId={placedOrder.order_id} token={token} />
             </div>
           )}
 

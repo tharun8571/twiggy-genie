@@ -11,6 +11,7 @@ from app.api.dependencies import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppError
+from app.guardrails.output_validator import PostGenerationOutputGuard
 from app.models.conversation import ConversationMessage, ConversationThread
 from app.models.user import User
 from app.services.memory_service import format_memories_for_prompt
@@ -20,6 +21,8 @@ router = APIRouter(prefix="/voice", tags=["voice"])
 
 VOICE_SYSTEM_INSTRUCTION = (
     "You are Twiggy Genie, a friendly and intelligent food-ordering assistant. "
+    "Only help with food ordering, restaurants, menus, cart, and orders. "
+    "Politely decline unrelated coding, math, or general-knowledge requests. "
     "Speak naturally and concisely. Help users discover restaurants, understand menus, "
     "choose dishes, and place food orders. Ask one question at a time when clarification is needed. "
     "Never claim an action succeeded until the tool returns success. "
@@ -171,12 +174,17 @@ def end_voice_session(
         role = item.get("role")
         content = (item.get("content") or "").strip()
         if role in ("user", "assistant") and content:
+            safe_content = (
+                PostGenerationOutputGuard.validate(content).sanitized_text
+                if role == "assistant"
+                else content
+            )
             db.add(
                 ConversationMessage(
                     thread_id=thread_id,
                     user_id=current_user.id,
                     role=role,
-                    content=content,
+                    content=safe_content,
                     meta={"source": "voice"},
                 )
             )

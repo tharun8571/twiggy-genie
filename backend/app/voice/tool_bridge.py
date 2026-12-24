@@ -3,6 +3,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
+from app.guardrails.tool_gateway import validate_tool_call
 from app.models.user import User
 from app.services import cart_service, order_service, restaurant_service
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
@@ -57,6 +58,15 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {"type": "object", "properties": {}},
     },
     {
+        "name": "clear_cart",
+        "description": "Clear all items from the user's cart. Requires explicit user permission (confirmed=true).",
+        "parameters": {
+            "type": "object",
+            "properties": {"confirmed": {"type": "boolean"}},
+            "required": ["confirmed"],
+        },
+    },
+    {
         "name": "preview_order",
         "description": "Validate cart, calculate delivery ETA, and generate a confirmation_id.",
         "parameters": {
@@ -87,6 +97,15 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "get_order_timeline",
+        "description": "Get chronological tracking timeline for an order by order_id.",
+        "parameters": {
+            "type": "object",
+            "properties": {"order_id": {"type": "string"}, "limit": {"type": "integer"}},
+            "required": ["order_id"],
+        },
+    },
+    {
         "name": "cancel_order",
         "description": "Cancel an eligible order by order_id.",
         "parameters": {
@@ -101,6 +120,7 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
 def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any]) -> dict[str, Any]:
     """Execute one of the 8 Commerce tools for the authenticated voice user."""
     try:
+        args = validate_tool_call(name, args)
         if name == "search_restaurants":
             rows = restaurant_service.list_restaurants(
                 db,
@@ -161,6 +181,9 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
             cart = cart_service.get_or_create_active_cart(db, user.id)
             return {"success": True, "cart": cart_service.build_cart_response(db, cart)}
 
+        if name == "clear_cart":
+            return {"success": True, "cart": cart_service.clear_cart(db, user)}
+
         if name == "preview_order":
             return {"success": True, "preview": order_service.preview_order(db, user, bool(args.get("high_value_approved", False)))}
 
@@ -182,6 +205,11 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
         if name == "track_order":
             o = order_service.get_user_order(db, user, uuid.UUID(args["order_id"]))
             return {"success": True, "order_id": str(o.id), "status": o.status, "eta_minutes": o.estimated_delivery_minutes}
+
+        if name == "get_order_timeline":
+            o = order_service.get_user_order(db, user, uuid.UUID(args["order_id"]))
+            events = order_service.build_order_timeline(o, limit=min(max(1, int(args.get("limit", 50))), 100))
+            return {"success": True, "order_id": str(o.id), "status": o.status, "events": events}
 
         if name == "cancel_order":
             o = order_service.cancel_user_order(db, user, uuid.UUID(args["order_id"]))

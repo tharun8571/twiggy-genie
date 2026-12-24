@@ -3,11 +3,13 @@ from typing import Any
 
 from fastmcp import FastMCP
 
+from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.exceptions import AppError
 from app.mcp.auth import SupabaseTokenVerifier
 from app.mcp.context import get_authenticated_mcp_user
 from app.services import cart_service, order_service, restaurant_service
+from app.services.cache_service import make_query_hash, sync_cache_get, sync_cache_set
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
 mcp = FastMCP(
@@ -40,6 +42,11 @@ def search_restaurants(
             user = get_authenticated_mcp_user(db)
             target_city = city or user.city
             safe_limit = min(max(1, limit), 50)
+            cache_key = f"twiggy:cache:v1:restaurants:{make_query_hash({'city': target_city, 'cuisine': cuisine, 'min_rating': min_rating, 'max_price_band': max_price_band, 'open_now': open_now, 'limit': safe_limit})}"
+            cached = sync_cache_get(cache_key)
+            if cached is not None:
+                return _ok(cached)
+
             rows = restaurant_service.list_restaurants(
                 db,
                 city=target_city,
@@ -49,23 +56,23 @@ def search_restaurants(
                 open_only=open_now,
                 limit=safe_limit,
             )
-            return _ok(
-                {
-                    "restaurants": [
-                        {
-                            "id": r.id,
-                            "name": r.name,
-                            "city": r.city,
-                            "cuisine": r.cuisine,
-                            "rating": float(r.rating) if r.rating is not None else None,
-                            "price_band": r.price_band,
-                            "is_open": r.is_open,
-                        }
-                        for r in rows
-                    ],
-                    "count": len(rows),
-                }
-            )
+            payload = {
+                "restaurants": [
+                    {
+                        "id": r.id,
+                        "name": r.name,
+                        "city": r.city,
+                        "cuisine": r.cuisine,
+                        "rating": float(r.rating) if r.rating is not None else None,
+                        "price_band": r.price_band,
+                        "is_open": r.is_open,
+                    }
+                    for r in rows
+                ],
+                "count": len(rows),
+            }
+            sync_cache_set(cache_key, payload, get_settings().REDIS_RESTAURANT_CACHE_TTL)
+            return _ok(payload)
         except AppError as exc:
             return _err(exc)
 
@@ -170,6 +177,12 @@ def place_order(confirmation_id: str, high_value_approved: bool = False, deliver
         try:
             user = get_authenticated_mcp_user(db)
             conf_uuid = uuid.UUID(confirmation_id)
+            if high_value_approved:
+                from app.models.order_confirmation import OrderConfirmation
+                conf = db.get(OrderConfirmation, conf_uuid)
+                if conf and conf.user_id == user.id:
+                    conf.high_value_approved = True
+                    db.commit()
             order = order_service.place_order(db, user, conf_uuid, delivery_address=delivery_address)
             return _ok(order)
         except ValueError:
@@ -216,5 +229,42 @@ def cancel_order(order_id: str, reason: str | None = None) -> dict:
             return _ok({"order_id": str(order.id), "status": order.status, "reason": reason})
         except ValueError:
             return _err(AppError(status_code=400, code="INVALID_ORDER_ID", message="Invalid order_id UUID."))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+def get_order_timeline(order_id: str, limit: int = 50) -> dict:
+    """Return the chronological tracking timeline for an order belonging to the authenticated user."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            user = get_authenticated_mcp_user(db)
+            order = order_service.get_user_order(db, user, uuid.UUID(order_id))
+            safe_limit = min(max(1, limit), 100)
+            events = order_service.build_order_timeline(order, limit=safe_limit)
+            return _ok({"order_id": str(order.id), "status": order.status, "events": events})
+        except ValueError:
+            return _err(AppError(status_code=400, code="INVALID_ORDER_ID", message="Invalid order_id UUID."))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+def clear_cart(confirmed: bool = False) -> dict:
+    """Clear all items from the authenticated user's cart. Requires explicit user permission (confirmed=true)."""
+    if not confirmed:
+        return _err(
+            AppError(
+                status_code=403,
+                code="CONFIRMATION_REQUIRED",
+                message="Explicit user permission (confirmed=true) is required to clear the cart.",
+            )
+        )
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            user = get_authenticated_mcp_user(db)
+            return _ok(cart_service.clear_cart(db, user))
         except AppError as exc:
             return _err(exc)
