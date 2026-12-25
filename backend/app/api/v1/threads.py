@@ -2,6 +2,7 @@ import json
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -19,6 +20,8 @@ from app.guardrails.input_gateway import validate_user_input
 from app.guardrails.output_validator import PostGenerationOutputGuard, SAFE_FALLBACK_MESSAGE
 from app.models.conversation import ConversationMessage, ConversationThread
 from app.models.user import User
+from app.services.context_service import format_user_context_for_prompt
+from app.services.food_cards import extract_food_card_group
 from app.services.memory_service import extract_and_save_memories, format_memories_for_prompt
 
 router = APIRouter(prefix="/threads", tags=["threads"])
@@ -35,6 +38,7 @@ class UpdateThreadRequest(BaseModel):
 
 class SendMessageRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
+    tool_mode: Literal["native", "mcp"] = "native"
 
 
 def _serialize_thread(t: ConversationThread) -> dict:
@@ -198,9 +202,23 @@ async def send_thread_message(
     db.commit()
 
     extract_and_save_memories(db, current_user.id, clean_message, thread.id)
-    memory_context = format_memories_for_prompt(db, current_user.id)
+    memory_context = format_user_context_for_prompt(current_user) + format_memories_for_prompt(db, current_user.id)
+    recent_msgs = db.scalars(
+        select(ConversationMessage)
+        .where(ConversationMessage.thread_id == thread.id)
+        .order_by(ConversationMessage.created_at.desc())
+        .limit(10)
+    ).all()
+    if len(recent_msgs) > 1:
+        history_lines = [f"{m.role}: {m.content}" for m in reversed(recent_msgs[1:])]
+        memory_context += "\n\nRecent Thread History:\n" + "\n".join(history_lines)
 
-    runner, toolset = build_genie_runner(token, memory_context=memory_context)
+    runner, toolset = build_genie_runner(
+        current_user.id,
+        memory_context=memory_context,
+        tool_mode=payload.tool_mode,
+        bearer_token=token,
+    )
     session_service = get_session_service()
     existing = await session_service.get_session(
         app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
@@ -211,9 +229,10 @@ async def send_thread_message(
         )
 
     async def event_stream() -> AsyncGenerator[str, None]:
-        yield _sse("status", {"status": "thinking", "thread_id": str(thread_id), "title": thread.title})
+        yield _sse("status", {"status": "thinking", "thread_id": str(thread_id), "title": thread.title, "tool_mode": payload.tool_mode})
         final_text = ""
         tools_used: list[str] = []
+        structured_cards: list[dict] = []
         try:
             content = types.Content(role="user", parts=[types.Part.from_text(text=clean_message)])
             async for event in runner.run_async(
@@ -229,6 +248,20 @@ async def send_thread_message(
                             yield _sse("tool_started", {"tool": part.function_call.name})
                         elif part.function_response:
                             yield _sse("tool_completed", {"tool": part.function_response.name})
+                            card_group = extract_food_card_group(
+                                part.function_response.name,
+                                part.function_response.response,
+                            )
+                            if card_group is not None:
+                                idx_existing = next(
+                                    (i for i, c in enumerate(structured_cards) if c.get("kind") == card_group["kind"]),
+                                    None,
+                                )
+                                if idx_existing is not None:
+                                    structured_cards[idx_existing] = card_group
+                                else:
+                                    structured_cards.append(card_group)
+                                yield _sse("food_items", card_group)
                         elif part.text:
                             if not getattr(event, "partial", True) and final_text:
                                 continue
@@ -244,6 +277,10 @@ async def send_thread_message(
             final_text = final_guard.sanitized_text
 
             # Persist assistant message
+            msg_meta: dict = {"tools": list(dict.fromkeys(tools_used)), "tool_mode": payload.tool_mode}
+            if structured_cards:
+                msg_meta["structured_cards"] = structured_cards
+                msg_meta["food_cards"] = structured_cards[-1]
             SessionLocal = get_session_factory()
             with SessionLocal() as write_db:
                 write_db.add(
@@ -252,7 +289,7 @@ async def send_thread_message(
                         user_id=current_user.id,
                         role="assistant",
                         content=final_text,
-                        meta={"tools": list(dict.fromkeys(tools_used))},
+                        meta=msg_meta,
                     )
                 )
                 t_row = write_db.get(ConversationThread, thread_id)
@@ -265,7 +302,8 @@ async def send_thread_message(
             yield _sse("error", {"code": "AGENT_ERROR", "message": f"Genie encountered an error: {type(exc).__name__}"})
         finally:
             try:
-                await toolset.close()
+                if toolset is not None:
+                    await toolset.close()
             except Exception:
                 pass
 

@@ -14,6 +14,8 @@ from app.core.exceptions import AppError
 from app.guardrails.output_validator import PostGenerationOutputGuard
 from app.models.conversation import ConversationMessage, ConversationThread
 from app.models.user import User
+from app.services.context_service import format_user_context_for_prompt
+from app.services.food_cards import extract_voice_card_group
 from app.services.memory_service import format_memories_for_prompt
 from app.voice.tool_bridge import VOICE_TOOL_DECLARATIONS, execute_voice_tool
 
@@ -46,6 +48,7 @@ class ExecuteVoiceToolRequest(BaseModel):
 
 class EndVoiceSessionRequest(BaseModel):
     transcripts: list[dict[str, str]] = Field(default_factory=list)
+    structured_cards: list[dict[str, Any]] = Field(default_factory=list)
 
 
 @router.post("/sessions")
@@ -105,7 +108,7 @@ def create_voice_session(
         f"- Allergens: {', '.join(current_user.allergens) if current_user.allergens else 'none'}\n"
         f"- Default Budget: {current_user.default_budget or 'not specified'}"
     )
-    system_instruction = VOICE_SYSTEM_INSTRUCTION + user_ctx + memory_ctx + thread_ctx
+    system_instruction = VOICE_SYSTEM_INSTRUCTION + format_user_context_for_prompt(current_user) + user_ctx + memory_ctx + thread_ctx
 
     client = genai.Client(
         api_key=settings.GOOGLE_API_KEY,
@@ -154,7 +157,11 @@ def execute_tool(
     session_meta = _ACTIVE_VOICE_SESSIONS.get(payload.session_id)
     if not session_meta or session_meta["user_id"] != str(current_user.id):
         raise AppError(status_code=403, code="INVALID_VOICE_SESSION", message="Unauthorized or expired voice session.")
-    return execute_voice_tool(db, current_user, payload.tool_name, payload.arguments)
+    result = execute_voice_tool(db, current_user, payload.tool_name, payload.arguments)
+    card = extract_voice_card_group(payload.tool_name, result)
+    if card is not None and isinstance(result, dict):
+        result["structured_card"] = card
+    return result
 
 
 @router.post("/sessions/{session_id}/end")
@@ -169,8 +176,13 @@ def end_voice_session(
         raise AppError(status_code=404, code="VOICE_SESSION_NOT_FOUND", message="Voice session not found.")
 
     thread_id = uuid.UUID(session_meta["thread_id"])
+    last_assistant_idx = -1
+    for i, item in enumerate(payload.transcripts):
+        if item.get("role") == "assistant" and (item.get("content") or "").strip():
+            last_assistant_idx = i
+
     saved = 0
-    for item in payload.transcripts:
+    for idx, item in enumerate(payload.transcripts):
         role = item.get("role")
         content = (item.get("content") or "").strip()
         if role in ("user", "assistant") and content:
@@ -179,13 +191,17 @@ def end_voice_session(
                 if role == "assistant"
                 else content
             )
+            meta: dict[str, Any] = {"source": "voice"}
+            if idx == last_assistant_idx and payload.structured_cards:
+                meta["structured_cards"] = payload.structured_cards
+                meta["food_cards"] = payload.structured_cards[-1]
             db.add(
                 ConversationMessage(
                     thread_id=thread_id,
                     user_id=current_user.id,
                     role=role,
                     content=safe_content,
-                    meta={"source": "voice"},
+                    meta=meta,
                 )
             )
             saved += 1

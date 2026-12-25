@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { GoogleGenAI, LiveServerMessage } from "@google/genai";
 import { apiFetch } from "@/lib/api";
+import type { FoodCardGroup } from "@/components/ChatFoodCards";
 
 export type VoiceState = "idle" | "connecting" | "listening" | "processing" | "speaking" | "error";
 
@@ -16,12 +17,14 @@ export function useGeminiLive(
   threadId: string | null,
   onCartMutated?: () => Promise<void>,
   onTranscript?: (role: "user" | "assistant", content: string) => void,
-  recentMessages?: VoiceTranscriptItem[]
+  recentMessages?: VoiceTranscriptItem[],
+  onStructuredCard?: (card: FoodCardGroup) => void
 ) {
   const [state, setState] = useState<VoiceState>("idle");
   const [muted, setMuted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<VoiceTranscriptItem[]>([]);
+  const [structuredCards, setStructuredCards] = useState<FoodCardGroup[]>([]);
 
   const sessionIdRef = useRef<string | null>(null);
   const liveSessionRef = useRef<unknown>(null);
@@ -31,12 +34,15 @@ export function useGeminiLive(
   const nextPlayTimeRef = useRef<number>(0);
   const mutedRef = useRef(false);
   const transcriptsRef = useRef<VoiceTranscriptItem[]>([]);
+  const structuredCardsRef = useRef<FoodCardGroup[]>([]);
   const recentMessagesRef = useRef(recentMessages);
   recentMessagesRef.current = recentMessages;
   const onCartMutatedRef = useRef(onCartMutated);
   onCartMutatedRef.current = onCartMutated;
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
+  const onStructuredCardRef = useRef(onStructuredCard);
+  onStructuredCardRef.current = onStructuredCard;
 
   const playPcmAudio = (b64: string) => {
     try {
@@ -106,7 +112,10 @@ export function useGeminiLive(
       sessionIdRef.current = null;
       await apiFetch(`/api/v1/voice/sessions/${sid}/end`, token, {
         method: "POST",
-        body: JSON.stringify({ transcripts: transcriptsRef.current }),
+        body: JSON.stringify({
+          transcripts: transcriptsRef.current,
+          structured_cards: structuredCardsRef.current,
+        }),
       }).catch(() => {});
     }
     setState("idle");
@@ -122,6 +131,8 @@ export function useGeminiLive(
     setState("connecting");
     transcriptsRef.current = [];
     setTranscripts([]);
+    structuredCardsRef.current = [];
+    setStructuredCards([]);
 
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -189,15 +200,32 @@ export function useGeminiLive(
               setState("processing");
               const responses = [];
               for (const fc of toolCall.functionCalls) {
-                const result = await apiFetch("/api/v1/voice/tools/execute", token, {
-                  method: "POST",
-                  body: JSON.stringify({
-                    session_id: sessionIdRef.current,
-                    tool_name: fc.name,
-                    arguments: fc.args || {},
-                  }),
-                });
-                if (["add_to_cart", "place_order"].includes(fc.name)) {
+                const result = await apiFetch<{ structured_card?: FoodCardGroup } & Record<string, unknown>>(
+                  "/api/v1/voice/tools/execute",
+                  token,
+                  {
+                    method: "POST",
+                    body: JSON.stringify({
+                      session_id: sessionIdRef.current,
+                      tool_name: fc.name,
+                      arguments: fc.args || {},
+                    }),
+                  }
+                );
+                if (result?.structured_card) {
+                  const incoming = result.structured_card;
+                  const existing = [...structuredCardsRef.current];
+                  const foundIdx = existing.findIndex((c) => c.kind === incoming.kind);
+                  if (foundIdx >= 0) {
+                    existing[foundIdx] = incoming;
+                  } else {
+                    existing.push(incoming);
+                  }
+                  structuredCardsRef.current = existing;
+                  setStructuredCards(existing);
+                  onStructuredCardRef.current?.(incoming);
+                }
+                if (["add_to_cart", "clear_cart", "place_order"].includes(fc.name)) {
                   await onCartMutatedRef.current?.();
                 }
                 responses.push({ id: fc.id, name: fc.name, response: result });
@@ -243,5 +271,5 @@ export function useGeminiLive(
     setMuted(mutedRef.current);
   };
 
-  return { state, muted, error, transcripts, start, stop, toggleMute };
+  return { state, muted, error, transcripts, structuredCards, start, stop, toggleMute };
 }
