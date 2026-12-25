@@ -64,4 +64,7 @@ Supported `diet` values: `veg`, `jain`, `eggetarian`, `nonveg`.
 - **Transport**: Streamable HTTP
 - **URL**: `http://127.0.0.1:8000/mcp`
 - **Header**: `Authorization: Bearer <token>`
-- **Tools**: `search_restaurants`, `get_menu`, `add_to_cart`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `get_order_timeline`, `cancel_order`
+- **Tools**: `search_restaurants` (supports `dish_query`), `get_menu`, `add_to_cart`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `get_order_timeline`, `cancel_order`, `get_weather`
+
+## Evaluations (M6)
+See [EVALUATION_README.md](EVALUATION_README.md) and the latest real run report at [evaluation_reports/latest_report.md](evaluation_reports/latest_report.md).
