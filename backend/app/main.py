@@ -8,13 +8,13 @@ if sys.platform == "win32":
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import agent, auth, carts, dishes, eval as eval_router, group_orders, memories, orders, restaurants, threads, users
+from app.api.v1 import agent, auth, carts, dishes, eval as eval_router, group_orders, memories, oauth as oauth_router, orders, restaurants, threads, users
 from app.voice import router as voice_router
 from app.core.config import get_settings
 from app.core.database import check_database_connection
 from app.core.exceptions import AppError, app_error_handler
 from app.core.redis_client import close_redis, get_redis, init_redis
-from app.mcp.server import mcp
+from app.mcp.server import mcp, mcp_auth
 from app.observability.langsmith_tracing import init_langsmith
 from app.services.simulator import run_order_simulator
 
@@ -66,8 +66,22 @@ app.include_router(agent.router, prefix="/api/v1")
 app.include_router(threads.router, prefix="/api/v1")
 app.include_router(memories.router, prefix="/api/v1")
 app.include_router(voice_router.router, prefix="/api/v1")
+app.include_router(oauth_router.router, prefix="/api/v1")
 app.include_router(group_orders.router)
 app.include_router(eval_router.router)
+
+# Expose RFC 9728 / OAuth 2.1 discovery metadata at root for MCP clients
+if hasattr(mcp_auth, "get_routes"):
+    _oauth_routes = mcp_auth.get_routes(mcp_path="/mcp")
+    app.router.routes.extend(_oauth_routes)
+    for _route in _oauth_routes:
+        if getattr(_route, "path", None) == "/.well-known/oauth-protected-resource/mcp":
+            app.add_route(
+                "/.well-known/oauth-protected-resource",
+                _route.endpoint,
+                methods=["GET", "HEAD", "OPTIONS"],
+            )
+            break
 
 # Mount FastMCP Streamable HTTP server at /mcp
 app.mount("/mcp", mcp_app)

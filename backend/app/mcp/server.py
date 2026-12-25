@@ -8,15 +8,17 @@ from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.exceptions import AppError
 from app.guardrails.tool_gateway import validate_tool_call
-from app.mcp.auth import SupabaseTokenVerifier
+from app.mcp.auth import build_mcp_auth_provider
 from app.mcp.context import get_authenticated_mcp_user
 from app.services import cart_service, order_service, restaurant_service, weather_service
 from app.services.cache_service import make_query_hash, sync_cache_get, sync_cache_set
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
+mcp_auth = build_mcp_auth_provider()
+
 mcp = FastMCP(
     name="Twiggy Genie",
-    auth=SupabaseTokenVerifier(),
+    auth=mcp_auth,
 )
 
 

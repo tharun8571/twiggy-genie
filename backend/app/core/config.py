@@ -44,6 +44,17 @@ class Settings(BaseSettings):
     GENIE_MODEL: str = "gemini-3.5-flash-lite"
     GOOGLE_GENAI_USE_VERTEXAI: str = "FALSE"
     MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp/"
+    MCP_OAUTH_ENABLED: bool = True
+    MCP_PUBLIC_BASE_URL: str = ""
+
+    def mcp_public_base_url(self) -> str:
+        """Return public origin URL of this backend for MCP OAuth discovery."""
+        if self.MCP_PUBLIC_BASE_URL.strip():
+            return self.MCP_PUBLIC_BASE_URL.strip().rstrip("/")
+        url = self.MCP_SERVER_URL.strip().rstrip("/")
+        if url.endswith("/mcp"):
+            url = url[:-4].rstrip("/")
+        return url
 
     # Gemini Live Voice
     GEMINI_LIVE_MODEL: str = "gemini-3.8-live"
