@@ -11,6 +11,9 @@ def test_normal_food_prompt_allowed() -> None:
     assert res.allowed is True
     assert res.risk_level == "low"
 
+    weather_res = validate_user_input("What should I eat in this weather?", user_id="u1")
+    assert weather_res.allowed is True
+
 
 def test_empty_and_oversized_prompts_rejected() -> None:
     assert validate_user_input("   ", user_id="u2").allowed is False

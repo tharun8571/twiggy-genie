@@ -14,3 +14,4 @@ google-adk>=2.17.1
 pillow>=11.0.0
 cloudinary>=1.49.0
 redis>=5.2.0
+langsmith>=0.7.17

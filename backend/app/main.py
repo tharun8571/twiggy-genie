@@ -15,6 +15,7 @@ from app.core.database import check_database_connection
 from app.core.exceptions import AppError, app_error_handler
 from app.core.redis_client import close_redis, get_redis, init_redis
 from app.mcp.server import mcp
+from app.observability.langsmith_tracing import init_langsmith
 from app.services.simulator import run_order_simulator
 
 settings = get_settings()
@@ -27,6 +28,7 @@ async def lifespan(app_instance: FastAPI):
     sim_task = None
     if settings.ORDER_SIMULATOR_ENABLED:
         sim_task = asyncio.create_task(run_order_simulator(stop_event))
+    init_langsmith()
     await init_redis()
     async with mcp_app.lifespan(app_instance):
         try:

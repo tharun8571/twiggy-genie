@@ -12,6 +12,7 @@ TOOL_RISK_MAP: dict[str, RiskType] = {
     "view_cart": "LOW",
     "track_order": "LOW",
     "get_order_timeline": "LOW",
+    "get_weather": "LOW",
     "add_to_cart": "MEDIUM",
     "clear_cart": "MEDIUM",
     "preview_order": "MEDIUM",
@@ -45,6 +46,10 @@ class _ClearCartArgs(BaseModel):
     confirmed: bool = False
 
 
+class _GetWeatherArgs(BaseModel):
+    location: str | None = Field(default=None, max_length=100)
+
+
 def evaluate_tool_call(tool_name: str, args: dict[str, Any]) -> PreToolDecision:
     """Deterministic (<1ms) pre-tool execution security check."""
     if tool_name not in ALLOWED_TOOLS:
@@ -61,6 +66,8 @@ def evaluate_tool_call(tool_name: str, args: dict[str, Any]) -> PreToolDecision:
             validated = _AddToCartArgs.model_validate(args).model_dump()
         elif tool_name == "place_order":
             validated = _PlaceOrderArgs.model_validate(args).model_dump()
+        elif tool_name == "get_weather":
+            validated = _GetWeatherArgs.model_validate(args).model_dump()
         elif tool_name == "clear_cart":
             validated = _ClearCartArgs.model_validate(args).model_dump()
             if not validated["confirmed"]:

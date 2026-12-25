@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     GOOGLE_API_KEY: str = ""
     GENIE_MODEL: str = "gemini-3.5-flash-lite"
     GOOGLE_GENAI_USE_VERTEXAI: str = "FALSE"
-    MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp"
+    MCP_SERVER_URL: str = "http://127.0.0.1:8000/mcp/"
 
     # Gemini Live Voice
     GEMINI_LIVE_MODEL: str = "gemini-3.8-live"
@@ -50,6 +50,15 @@ class Settings(BaseSettings):
     REDIS_RESTAURANT_CACHE_TTL: int = 300
     REDIS_MENU_CACHE_TTL: int = 180
     REDIS_DISH_CACHE_TTL: int = 300
+
+    # LangSmith Observability
+    LANGSMITH_ENABLED: bool = False
+    LANGSMITH_TRACING: bool = True
+    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
+    LANGSMITH_PROJECT: str = "twiggy-genie"
+    LANGSMITH_AGENT_ID: str = "twiggy-genie"
+    LANGSMITH_AGENT_ENVIRONMENT: str = "development"
 
     # Cloudinary
     CLOUDINARY_CLOUD_NAME: str = ""
