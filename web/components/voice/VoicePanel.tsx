@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Maximize2, Mic, MicOff, Minimize2, PhoneOff, Sparkles, X } from "lucide-react";
 import { useGeminiLive } from "@/hooks/useGeminiLive";
+import { ChatFoodCards, FoodCardGroup } from "@/components/ChatFoodCards";
 
 interface VoicePanelProps {
   open: boolean;
@@ -11,17 +12,28 @@ interface VoicePanelProps {
   threadId: string | null;
   onCartMutated?: () => Promise<void>;
   onTranscript?: (role: "user" | "assistant", content: string) => void;
+  onStructuredCard?: (card: FoodCardGroup) => void;
   recentMessages?: Array<{ role: "user" | "assistant"; content: string }>;
 }
 
-export function VoicePanel({ open, onClose, token, threadId, onCartMutated, onTranscript, recentMessages }: VoicePanelProps) {
+export function VoicePanel({
+  open,
+  onClose,
+  token,
+  threadId,
+  onCartMutated,
+  onTranscript,
+  onStructuredCard,
+  recentMessages,
+}: VoicePanelProps) {
   const [minimized, setMinimized] = useState(false);
-  const { state, muted, error, transcripts, start, stop, toggleMute } = useGeminiLive(
+  const { state, muted, error, transcripts, structuredCards, start, stop, toggleMute } = useGeminiLive(
     token,
     threadId,
     onCartMutated,
     onTranscript,
-    recentMessages
+    recentMessages,
+    onStructuredCard
   );
 
   useEffect(() => {
@@ -38,7 +50,7 @@ export function VoicePanel({ open, onClose, token, threadId, onCartMutated, onTr
 
   const statusLabel: Record<string, string> = {
     idle: "Ready",
-    connecting: "Connecting to Gemini Live...",
+    connecting: "Connecting to Genie Live...",
     listening: "Listening... speak naturally",
     processing: "Running Twiggy tools...",
     speaking: "Genie is speaking...",
@@ -71,8 +83,8 @@ export function VoicePanel({ open, onClose, token, threadId, onCartMutated, onTr
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="flex w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[#303030] bg-[#141414] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2 backdrop-blur-sm sm:p-4">
+      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#303030] bg-[#141414] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#303030] bg-[#1B1B1B] px-5 py-4">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#F5A623]" />
@@ -100,19 +112,39 @@ export function VoicePanel({ open, onClose, token, threadId, onCartMutated, onTr
 
         <div className="flex flex-col items-center justify-center px-6 py-8">
           <div
-            className={`flex h-24 w-24 items-center justify-center rounded-full border-2 transition ${
+            className={`relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-2 transition ${
               state === "listening"
-                ? "animate-pulse border-[#F5A623] bg-[#F5A623]/20 text-[#F5A623]"
+                ? "border-[#8B5CF6] bg-[#7C3AED]/15 shadow-[0_0_24px_rgba(139,92,246,0.35)]"
                 : state === "speaking"
-                ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
-                : "border-[#303030] bg-[#1B1B1B] text-[#A5A5A5]"
+                ? "border-[#60A5FA] bg-[#6366F1]/20 shadow-[0_0_28px_rgba(99,102,241,0.45)]"
+                : "border-[#8B5CF6]/40 bg-[#7C3AED]/10"
             }`}
           >
-            <Mic className="h-10 w-10" />
+            <video
+              src="/chat-bot-loader.webm"
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="h-full w-full object-cover"
+            />
           </div>
           <p className="mt-4 text-sm font-medium text-white">{statusLabel[state]}</p>
           {error && <p className="mt-2 text-center text-xs text-red-400">{error}</p>}
         </div>
+
+        {structuredCards.length > 0 && (
+          <div className="max-h-64 space-y-2 overflow-y-auto border-t border-[#262626] bg-[#0D0D0D] px-3 py-3 [&_.ml-9]:ml-0">
+            {structuredCards.map((card, i) => (
+              <ChatFoodCards
+                key={`${card.kind}-${i}`}
+                group={card}
+                token={token}
+                onCartMutated={onCartMutated}
+              />
+            ))}
+          </div>
+        )}
 
         {transcripts.length > 0 && (
           <div className="max-h-40 space-y-2 overflow-y-auto border-t border-[#303030] bg-[#111111] p-4 text-xs">
@@ -125,7 +157,7 @@ export function VoicePanel({ open, onClose, token, threadId, onCartMutated, onTr
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-4 border-t border-[#303030] bg-[#1B1B1B] p-4">
+        <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#303030] bg-[#1B1B1B] p-3 sm:gap-4 sm:p-4">
           <button
             onClick={toggleMute}
             className={`flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold ${

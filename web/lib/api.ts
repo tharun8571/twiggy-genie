@@ -88,7 +88,7 @@ export function getFoodImage(
   return foodImages.fallback.image;
 }
 
-async function tryRefreshToken(): Promise<string | null> {
+export async function tryRefreshToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
   const rt = localStorage.getItem("twiggy_refresh_token");
   if (!rt) return null;
@@ -103,6 +103,7 @@ async function tryRefreshToken(): Promise<string | null> {
     if (data.access_token) {
       localStorage.setItem("twiggy_token", data.access_token);
       if (data.refresh_token) localStorage.setItem("twiggy_refresh_token", data.refresh_token);
+      window.dispatchEvent(new CustomEvent("twiggy-token-refreshed", { detail: data.access_token }));
       return data.access_token;
     }
   } catch {
