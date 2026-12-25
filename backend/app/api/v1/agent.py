@@ -1,6 +1,7 @@
 import json
 import uuid
 from collections.abc import AsyncGenerator
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/agent", tags=["agent"])
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: str | None = None
+    tool_mode: Literal["native", "mcp"] = "native"
 
 
 def _sse(event: str, data: dict) -> str:
@@ -40,7 +42,11 @@ async def chat_with_genie(
     if not guard.allowed:
         raise AppError(status_code=400, code=guard.category.upper(), message=guard.reason or "Blocked by input guardrail.")
     clean_message = guard.sanitized_input
-    runner, toolset = build_genie_runner(token)
+    runner, toolset = build_genie_runner(
+        current_user.id,
+        tool_mode=payload.tool_mode,
+        bearer_token=token,
+    )
     session_service = get_session_service()
 
     existing = await session_service.get_session(
@@ -89,7 +95,8 @@ async def chat_with_genie(
             )
         finally:
             try:
-                await toolset.close()
+                if toolset is not None:
+                    await toolset.close()
             except Exception:
                 pass
 

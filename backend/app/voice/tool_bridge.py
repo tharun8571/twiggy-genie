@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.guardrails.tool_gateway import validate_tool_call
 from app.models.user import User
-from app.services import cart_service, order_service, restaurant_service
+from app.services import cart_service, order_service, restaurant_service, weather_service
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
 VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
@@ -89,11 +89,10 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "track_order",
-        "description": "Track an existing order by order_id.",
+        "description": "Track a specific order by order_id, or omit order_id to get the user's recent/past orders.",
         "parameters": {
             "type": "object",
             "properties": {"order_id": {"type": "string"}},
-            "required": ["order_id"],
         },
     },
     {
@@ -112,6 +111,14 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {"order_id": {"type": "string"}},
             "required": ["order_id"],
+        },
+    },
+    {
+        "name": "get_weather",
+        "description": "Fetch current weather for a city (defaults to user's saved city) for weather-based food recommendations.",
+        "parameters": {
+            "type": "object",
+            "properties": {"location": {"type": "string"}},
         },
     },
 ]
@@ -172,7 +179,7 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
                         "reason": reason or (f"Allergens: {', '.join(matched)}" if matched else None),
                     }
                 )
-            return {"success": True, "restaurant": rest.name, "dishes": out}
+            return {"success": True, "restaurant": rest.name, "restaurant_id": rest.id, "dishes": out}
 
         if name == "add_to_cart":
             return {"success": True, "cart": cart_service.add_item_to_cart(db, user, args["dish_id"], int(args.get("quantity", 1)))}
@@ -203,11 +210,40 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
             }
 
         if name == "track_order":
-            o = order_service.get_user_order(db, user, uuid.UUID(args["order_id"]))
+            raw_id = (args.get("order_id") or "").strip()
+            if not raw_id:
+                orders = order_service.list_user_orders(db, user)[:5]
+                return {
+                    "success": True,
+                    "orders": [
+                        {
+                            "order_id": str(x.id),
+                            "status": x.status,
+                            "total_amount": float(x.total_amount),
+                            "eta_minutes": x.estimated_delivery_minutes,
+                            "created_at": x.created_at.isoformat(),
+                        }
+                        for x in orders
+                    ],
+                }
+            try:
+                o = order_service.get_user_order(db, user, uuid.UUID(raw_id))
+            except ValueError:
+                orders = order_service.list_user_orders(db, user)
+                o = next((x for x in orders if str(x.id).startswith(raw_id.lower())), orders[0] if orders else None)
+                if not o:
+                    raise AppError(status_code=404, code="ORDER_NOT_FOUND", message="No orders found.")
             return {"success": True, "order_id": str(o.id), "status": o.status, "eta_minutes": o.estimated_delivery_minutes}
 
         if name == "get_order_timeline":
-            o = order_service.get_user_order(db, user, uuid.UUID(args["order_id"]))
+            raw_id = (args.get("order_id") or "").strip()
+            try:
+                o = order_service.get_user_order(db, user, uuid.UUID(raw_id))
+            except ValueError:
+                orders = order_service.list_user_orders(db, user)
+                o = next((x for x in orders if str(x.id).startswith(raw_id.lower())), orders[0] if orders else None)
+                if not o:
+                    raise AppError(status_code=404, code="ORDER_NOT_FOUND", message="No orders found.")
             events = order_service.build_order_timeline(o, limit=min(max(1, int(args.get("limit", 50))), 100))
             return {"success": True, "order_id": str(o.id), "status": o.status, "events": events}
 
@@ -215,6 +251,15 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
             o = order_service.cancel_user_order(db, user, uuid.UUID(args["order_id"]))
             return {"success": True, "order_id": str(o.id), "status": o.status}
 
+        if name == "get_weather":
+            target_location = (args.get("location") or user.city or "").strip()
+            return {"success": True, "weather": weather_service.get_weather(target_location)}
+
         raise AppError(status_code=400, code="UNKNOWN_TOOL", message=f"Tool '{name}' is not allowed.")
+    except ValueError:
+        return {
+            "success": False,
+            "error": {"code": "INVALID_UUID", "message": "Invalid ID format. Please use the full UUID."},
+        }
     except AppError as exc:
         return {"success": False, "error": {"code": exc.code, "message": exc.message, "details": exc.details}}

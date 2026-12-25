@@ -2,13 +2,15 @@ import uuid
 from typing import Any
 
 from fastmcp import FastMCP
+from langsmith import traceable
 
 from app.core.config import get_settings
 from app.core.database import get_session_factory
 from app.core.exceptions import AppError
+from app.guardrails.tool_gateway import validate_tool_call
 from app.mcp.auth import SupabaseTokenVerifier
 from app.mcp.context import get_authenticated_mcp_user
-from app.services import cart_service, order_service, restaurant_service
+from app.services import cart_service, order_service, restaurant_service, weather_service
 from app.services.cache_service import make_query_hash, sync_cache_get, sync_cache_set
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
@@ -27,6 +29,7 @@ def _err(exc: AppError) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def search_restaurants(
     city: str | None = None,
     cuisine: str | None = None,
@@ -78,6 +81,7 @@ def search_restaurants(
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def get_menu(
     restaurant_id: str,
     search: str | None = None,
@@ -131,6 +135,7 @@ def get_menu(
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def add_to_cart(dish_id: str, quantity: int = 1) -> dict:
     """Add a menu item to the authenticated user's cart."""
     SessionLocal = get_session_factory()
@@ -144,6 +149,7 @@ def add_to_cart(dish_id: str, quantity: int = 1) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def view_cart(include_details: bool = True) -> dict:
     """View the authenticated user's current cart."""
     SessionLocal = get_session_factory()
@@ -157,6 +163,7 @@ def view_cart(include_details: bool = True) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def preview_order(delivery_address: str | None = None, high_value_approved: bool = False) -> dict:
     """Validate the cart and generate an order preview with a confirmation ID."""
     SessionLocal = get_session_factory()
@@ -170,6 +177,7 @@ def preview_order(delivery_address: str | None = None, high_value_approved: bool
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def place_order(confirmation_id: str, high_value_approved: bool = False, delivery_address: str | None = None) -> dict:
     """Place an order using a valid confirmation ID after explicit user approval."""
     SessionLocal = get_session_factory()
@@ -192,6 +200,7 @@ def place_order(confirmation_id: str, high_value_approved: bool = False, deliver
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def track_order(order_id: str) -> dict:
     """Track the status of an existing order belonging to the authenticated user."""
     SessionLocal = get_session_factory()
@@ -219,6 +228,7 @@ def track_order(order_id: str) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def cancel_order(order_id: str, reason: str | None = None) -> dict:
     """Cancel an eligible order belonging to the authenticated user."""
     SessionLocal = get_session_factory()
@@ -234,6 +244,7 @@ def cancel_order(order_id: str, reason: str | None = None) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def get_order_timeline(order_id: str, limit: int = 50) -> dict:
     """Return the chronological tracking timeline for an order belonging to the authenticated user."""
     SessionLocal = get_session_factory()
@@ -251,6 +262,7 @@ def get_order_timeline(order_id: str, limit: int = 50) -> dict:
 
 
 @mcp.tool()
+@traceable(run_type="tool")
 def clear_cart(confirmed: bool = False) -> dict:
     """Clear all items from the authenticated user's cart. Requires explicit user permission (confirmed=true)."""
     if not confirmed:
@@ -266,5 +278,20 @@ def clear_cart(confirmed: bool = False) -> dict:
         try:
             user = get_authenticated_mcp_user(db)
             return _ok(cart_service.clear_cart(db, user))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+@traceable(run_type="tool")
+def get_weather(location: str | None = None) -> dict:
+    """Fetch current weather for a city (defaults to the authenticated user's saved city)."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            args = validate_tool_call("get_weather", {"location": location})
+            user = get_authenticated_mcp_user(db)
+            target_location = (args.get("location") or user.city or "").strip()
+            return _ok(weather_service.get_weather(target_location))
         except AppError as exc:
             return _err(exc)

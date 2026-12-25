@@ -98,10 +98,26 @@ def send_password_reset(email: str) -> dict:
     """Send a Supabase password reset email."""
     sb = get_supabase_client()
     try:
-        sb.auth.reset_password_for_email(email)
+        sb.auth.reset_password_for_email(email, {"redirect_to": "http://localhost:3000/reset-password"})
     except Exception as exc:
         raise AppError(status_code=400, code="PASSWORD_RESET_FAILED", message=str(exc)) from exc
     return {"status": "reset_email_sent", "email": email}
+
+
+def update_user_password(access_token: str, new_password: str) -> dict:
+    """Update user password using a Supabase recovery access token."""
+    sb = get_supabase_client()
+    admin = get_supabase_admin_client()
+    try:
+        user_resp = sb.auth.get_user(access_token)
+        if not user_resp or not user_resp.user:
+            raise AppError(status_code=401, code="INVALID_TOKEN", message="Invalid or expired reset link.")
+        admin.auth.admin.update_user_by_id(user_resp.user.id, {"password": new_password})
+        return {"status": "password_updated"}
+    except AppError:
+        raise
+    except Exception as exc:
+        raise AppError(status_code=400, code="PASSWORD_UPDATE_FAILED", message=str(exc)) from exc
 
 
 def refresh_user_session(refresh_token: str) -> dict:
