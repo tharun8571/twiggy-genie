@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LogOut, PanelLeft, ShoppingBag, Sparkles, Store, User as UserIcon } from "lucide-react";
+import { LogOut, PanelLeft, ShoppingBag, Sparkles, Store, User as UserIcon, Users } from "lucide-react";
 import { apiFetch, CartData } from "@/lib/api";
 import { AuthModal } from "@/components/AuthModal";
 import { CartDrawer } from "@/components/CartDrawer";
@@ -127,6 +127,12 @@ export default function ChatHomePage() {
             >
               <Store className="h-3.5 w-3.5 text-[#F5A623]" /> Browse Restaurants
             </Link>
+            <Link
+              href="/group-order"
+              className="hidden shrink-0 items-center gap-1.5 rounded-full border border-[#303030] bg-[#161616] px-3 py-1.5 text-xs font-medium text-white transition hover:border-[#F5A623] hover:text-[#F5A623] md:flex"
+            >
+              <Users className="h-3.5 w-3.5 text-[#F5A623]" /> Group Order
+            </Link>
           </div>
 
           {/* Right: Desktop full toolbar / Mobile quick actions */}
@@ -204,6 +210,12 @@ export default function ChatHomePage() {
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#303030] bg-[#161616] px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#F5A623]"
           >
             <Store className="h-3 w-3 text-[#F5A623]" /> Browse Restaurants
+          </Link>
+          <Link
+            href="/group-order"
+            className="flex shrink-0 items-center gap-1.5 rounded-full border border-[#303030] bg-[#161616] px-2.5 py-1 text-[11px] font-medium text-white transition hover:border-[#F5A623]"
+          >
+            <Users className="h-3 w-3 text-[#F5A623]" /> Group Order
           </Link>
 
           <div

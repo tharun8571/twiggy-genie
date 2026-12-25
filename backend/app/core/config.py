@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     HIGH_VALUE_ORDER_THRESHOLD: float = 2000.0
     DELIVERY_AVERAGE_SPEED_KMPH: float = 25.0
     DELIVERY_BUFFER_MINUTES: int = 5
+    GROUP_ORDER_DEFAULT_EXPIRE_MINUTES: int = 120
+    FRONTEND_BASE_URL: str = "http://localhost:3000"
 
     # Background Order Simulator
     ORDER_SIMULATOR_ENABLED: bool = False
