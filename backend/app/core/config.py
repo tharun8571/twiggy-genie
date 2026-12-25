@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     DELIVERY_BUFFER_MINUTES: int = 5
     GROUP_ORDER_DEFAULT_EXPIRE_MINUTES: int = 120
     FRONTEND_BASE_URL: str = "http://localhost:3000"
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    def cors_origins_list(self) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        fb = self.FRONTEND_BASE_URL.strip().rstrip("/")
+        if fb and fb not in origins:
+            origins.append(fb)
+        return origins
 
     # Background Order Simulator
     ORDER_SIMULATOR_ENABLED: bool = False

@@ -2,6 +2,7 @@ import secrets
 import uuid
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.core.supabase import get_supabase_admin_client, get_supabase_client
 from app.models.user import User
@@ -98,7 +99,8 @@ def send_password_reset(email: str) -> dict:
     """Send a Supabase password reset email."""
     sb = get_supabase_client()
     try:
-        sb.auth.reset_password_for_email(email, {"redirect_to": "http://localhost:3000/reset-password"})
+        redirect_url = f"{get_settings().FRONTEND_BASE_URL.rstrip('/')}/reset-password"
+        sb.auth.reset_password_for_email(email, {"redirect_to": redirect_url})
     except Exception as exc:
         raise AppError(status_code=400, code="PASSWORD_RESET_FAILED", message=str(exc)) from exc
     return {"status": "reset_email_sent", "email": email}
