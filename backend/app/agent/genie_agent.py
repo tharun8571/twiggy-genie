@@ -1,3 +1,4 @@
+import logging
 import os
 import uuid
 from typing import Any, Literal
@@ -6,7 +7,7 @@ from google.adk.agents.callback_context import CallbackContext
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import Runner
-from google.adk.sessions import DatabaseSessionService
+from google.adk.sessions import BaseSessionService, DatabaseSessionService, InMemorySessionService
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.mcp_tool import McpToolset
 from google.adk.tools.mcp_tool.mcp_session_manager import StreamableHTTPConnectionParams
@@ -22,18 +23,33 @@ from app.guardrails.input_gateway import validate_user_input
 from app.guardrails.output_validator import PostGenerationOutputGuard, redact_sensitive_output
 from app.guardrails.tool_gateway import evaluate_tool_call
 
-_session_service: DatabaseSessionService | None = None
+logger = logging.getLogger(__name__)
+
+_session_service: BaseSessionService | None = None
+_fallback_session_service: InMemorySessionService | None = None
 
 
-def get_session_service() -> DatabaseSessionService:
+def get_fallback_session_service() -> InMemorySessionService:
+    """Return singleton InMemorySessionService fallback when asyncpg DB sessions fail."""
+    global _fallback_session_service
+    if _fallback_session_service is None:
+        _fallback_session_service = InMemorySessionService()
+    return _fallback_session_service
+
+
+def get_session_service() -> BaseSessionService:
     """Return singleton ADK DatabaseSessionService backed by Supabase PostgreSQL."""
     global _session_service
     if _session_service is None:
-        db_url = get_settings().require_database_url()
-        async_url = db_url.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1).replace(
-            "sslmode=require", "ssl=require"
-        )
-        _session_service = DatabaseSessionService(db_url=async_url)
+        try:
+            db_url = get_settings().require_database_url()
+            async_url = db_url.replace("postgresql+psycopg://", "postgresql+asyncpg://", 1).replace(
+                "sslmode=require", "ssl=require"
+            )
+            _session_service = DatabaseSessionService(db_url=async_url)
+        except Exception as exc:
+            logger.warning("Falling back to InMemorySessionService: %s", type(exc).__name__)
+            _session_service = get_fallback_session_service()
     return _session_service
 
 
@@ -110,6 +126,7 @@ def build_genie_runner(
     *,
     tool_mode: Literal["native", "mcp"] = "native",
     bearer_token: str | None = None,
+    session_service: BaseSessionService | None = None,
 ) -> tuple[Runner, McpToolset | None]:
     """Create a per-request ADK Runner wired to either native in-process tools or remote FastMCP (/mcp)."""
     settings = get_settings()
@@ -159,6 +176,6 @@ def build_genie_runner(
     runner = Runner(
         agent=genie_agent,
         app_name="twiggy_genie",
-        session_service=get_session_service(),
+        session_service=session_service or get_session_service(),
     )
     return runner, toolset

@@ -96,8 +96,9 @@ def logout_user(access_token: str) -> dict:
 
 
 def send_password_reset(email: str) -> dict:
-    """Send a Supabase password reset email."""
-    sb = get_supabase_client()
+    """Send a Supabase password reset email using implicit flow (stateless)."""
+    # Default supabase-py flow is PKCE, which stores code_verifier in throwaway memory.
+    sb = get_supabase_client(flow_type="implicit")
     try:
         redirect_url = f"{get_settings().FRONTEND_BASE_URL.rstrip('/')}/reset-password"
         sb.auth.reset_password_for_email(email, {"redirect_to": redirect_url})
@@ -106,15 +107,27 @@ def send_password_reset(email: str) -> dict:
     return {"status": "reset_email_sent", "email": email}
 
 
-def update_user_password(access_token: str, new_password: str) -> dict:
-    """Update user password using a Supabase recovery access token."""
+def update_user_password(
+    access_token: str | None = None,
+    new_password: str = "",
+    token_hash: str | None = None,
+) -> dict:
+    """Update user password using a Supabase recovery access token or token_hash."""
     sb = get_supabase_client()
     admin = get_supabase_admin_client()
     try:
-        user_resp = sb.auth.get_user(access_token)
-        if not user_resp or not user_resp.user:
+        user_id = None
+        if access_token:
+            user_resp = sb.auth.get_user(access_token)
+            if user_resp and user_resp.user:
+                user_id = user_resp.user.id
+        elif token_hash:
+            otp_resp = sb.auth.verify_otp({"token_hash": token_hash, "type": "recovery"})
+            if otp_resp and otp_resp.user:
+                user_id = otp_resp.user.id
+        if not user_id:
             raise AppError(status_code=401, code="INVALID_TOKEN", message="Invalid or expired reset link.")
-        admin.auth.admin.update_user_by_id(user_resp.user.id, {"password": new_password})
+        admin.auth.admin.update_user_by_id(user_id, {"password": new_password})
         return {"status": "password_updated"}
     except AppError:
         raise

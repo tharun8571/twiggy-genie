@@ -1,4 +1,5 @@
 import json
+import logging
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.agent.genie_agent import build_genie_runner, get_session_service
+from app.agent.genie_agent import build_genie_runner, get_fallback_session_service, get_session_service
 from app.api.dependencies import get_bearer_token, get_current_user
 from app.core.database import get_db, get_session_factory
 from app.core.exceptions import AppError
@@ -24,6 +25,7 @@ from app.services.context_service import format_user_context_for_prompt
 from app.services.food_cards import extract_food_card_group
 from app.services.memory_service import extract_and_save_memories, format_memories_for_prompt
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/threads", tags=["threads"])
 
 
@@ -213,20 +215,36 @@ async def send_thread_message(
         history_lines = [f"{m.role}: {m.content}" for m in reversed(recent_msgs[1:])]
         memory_context += "\n\nRecent Thread History:\n" + "\n".join(history_lines)
 
+    session_service = get_session_service()
+    try:
+        existing = await session_service.get_session(
+            app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
+        )
+        if not existing:
+            await session_service.create_session(
+                app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
+            )
+    except Exception as exc:
+        logger.warning(
+            "ADK DatabaseSessionService failed (%s); falling back to InMemorySessionService",
+            type(exc).__name__,
+        )
+        session_service = get_fallback_session_service()
+        existing = await session_service.get_session(
+            app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
+        )
+        if not existing:
+            await session_service.create_session(
+                app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
+            )
+
     runner, toolset = build_genie_runner(
         current_user.id,
         memory_context=memory_context,
         tool_mode=payload.tool_mode,
         bearer_token=token,
+        session_service=session_service,
     )
-    session_service = get_session_service()
-    existing = await session_service.get_session(
-        app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
-    )
-    if not existing:
-        await session_service.create_session(
-            app_name="twiggy_genie", user_id=user_id, session_id=adk_session_id
-        )
 
     async def event_stream() -> AsyncGenerator[str, None]:
         yield _sse("status", {"status": "thinking", "thread_id": str(thread_id), "title": thread.title, "tool_mode": payload.tool_mode})

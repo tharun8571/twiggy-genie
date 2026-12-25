@@ -7,21 +7,43 @@ import { apiFetch } from "@/lib/api";
 
 export default function ResetPasswordPage() {
   const [token, setToken] = useState<string | null>(null);
+  const [tokenHash, setTokenHash] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    const hash = window.location.hash.replace(/^#/, "");
-    const params = new URLSearchParams(hash);
-    const t = params.get("access_token");
-    if (t) setToken(t);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search);
+
+    const errDesc = hashParams.get("error_description") || queryParams.get("error_description");
+    if (errDesc) {
+      setError(errDesc.replace(/\+/g, " "));
+      return;
+    }
+
+    const accessToken = hashParams.get("access_token") || queryParams.get("access_token");
+    if (accessToken) {
+      setToken(accessToken);
+      return;
+    }
+
+    const th = queryParams.get("token_hash") || hashParams.get("token_hash");
+    if (th) {
+      setTokenHash(th);
+      return;
+    }
+
+    if (queryParams.get("code")) {
+      setError("This reset link used an older format. Please request a new password reset email.");
+      return;
+    }
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) {
+    if (!token && !tokenHash) {
       setError("Missing or expired reset token. Please request a new reset link.");
       return;
     }
@@ -30,7 +52,11 @@ export default function ResetPasswordPage() {
     try {
       await apiFetch("/api/v1/auth/update-password", null, {
         method: "POST",
-        body: JSON.stringify({ access_token: token, new_password: password }),
+        body: JSON.stringify({
+          access_token: token,
+          token_hash: tokenHash,
+          new_password: password,
+        }),
       });
       setDone(true);
     } catch (err: unknown) {

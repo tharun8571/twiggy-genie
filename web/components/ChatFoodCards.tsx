@@ -241,35 +241,39 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
           {group.items.map((r) => {
             const rid = r.id || "";
             const priceLabel = r.price_band ? "₹".repeat(Math.min(Math.max(r.price_band, 1), 4)) : null;
+            const isOpen = r.is_open !== false;
             return (
               <div
                 key={rid}
-                className="flex w-48 shrink-0 flex-col overflow-hidden rounded-xl border border-[#242424] bg-[#141414]"
+                className="group flex w-56 shrink-0 flex-col overflow-hidden rounded-xl border border-[#2A2A2A] bg-[#1B1B1B] transition hover:border-[#F5A623]/60"
               >
-                <FoodImg dishName={r.name} restaurantId={rid} cuisine={r.cuisine} className="h-24 w-full" />
+                <div className="relative flex h-24 w-full items-center justify-center bg-[#F5A623] p-3 text-center">
+                  <span
+                    className={`absolute right-2 top-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      isOpen ? "bg-black/70 text-emerald-300" : "bg-black/70 text-red-300"
+                    }`}
+                  >
+                    {isOpen ? "Open" : "Closed"}
+                  </span>
+                  <p className="line-clamp-2 text-sm font-extrabold uppercase tracking-wide text-black transition group-hover:scale-105">
+                    {r.name}
+                  </p>
+                </div>
                 <div className="flex flex-1 flex-col justify-between gap-2 p-2.5">
-                  <div>
-                    <div className="flex items-start justify-between gap-1">
-                      <p className="line-clamp-1 text-xs font-semibold text-white">{r.name}</p>
-                      {r.rating != null && (
-                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
-                          <Star className="h-2.5 w-2.5 fill-emerald-400" /> {r.rating.toFixed(1)}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate text-[11px] text-[#A5A5A5]">
-                      {[r.cuisine, priceLabel].filter(Boolean).join(" · ")}
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[11px] text-[#A5A5A5]">
+                      {[r.cuisine || "Multi-cuisine", r.city, priceLabel].filter(Boolean).join(" · ")}
                     </p>
-                    {r.city && (
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-[#7A7A7A]">
-                        <MapPin className="h-2.5 w-2.5" /> {r.city}
-                      </p>
+                    {r.rating != null && (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[#242424] px-1.5 py-0.5 text-[10px] font-semibold text-[#F5A623]">
+                        <Star className="h-2.5 w-2.5 fill-[#F5A623]" /> {r.rating.toFixed(1)}
+                      </span>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => onSendPrompt?.(`Show me the menu for ${r.name} (${rid})`)}
-                    className="w-full rounded-lg border border-[#303030] bg-[#1B1B1B] py-1.5 text-[11px] font-medium text-white transition hover:border-[#F5A623] hover:text-[#F5A623]"
+                    className="w-full rounded-lg border border-[#303030] bg-[#141414] py-1.5 text-[11px] font-medium text-white transition hover:border-[#F5A623] hover:text-[#F5A623]"
                   >
                     View Menu
                   </button>

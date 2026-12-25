@@ -36,7 +36,8 @@ class RefreshRequest(BaseModel):
 
 
 class UpdatePasswordRequest(BaseModel):
-    access_token: str
+    access_token: str | None = None
+    token_hash: str | None = None
     new_password: str = Field(..., min_length=6)
 
 
@@ -84,7 +85,11 @@ def refresh(payload: RefreshRequest) -> dict:
 
 @router.post("/update-password")
 def update_password(payload: UpdatePasswordRequest) -> dict:
-    return update_user_password(payload.access_token, payload.new_password)
+    return update_user_password(
+        access_token=payload.access_token,
+        token_hash=payload.token_hash,
+        new_password=payload.new_password,
+    )
 
 
 @router.get("/me")
