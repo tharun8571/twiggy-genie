@@ -74,12 +74,13 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
     def search_restaurants(
         city: str | None = None,
         cuisine: str | None = None,
+        dish_query: str | None = None,
         min_rating: float | None = None,
         max_price_band: int | None = None,
         open_now: bool = True,
         limit: int = 10,
     ) -> dict:
-        """Search for restaurants using city, cuisine, rating, price band, and availability filters."""
+        """Search restaurants using city, cuisine, dish_query (e.g. 'biryani', 'fried rice'), rating, price band, and open status."""
         SessionLocal = get_session_factory()
         with SessionLocal() as db:
             try:
@@ -88,6 +89,7 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                     {
                         "city": city,
                         "cuisine": cuisine,
+                        "dish_query": dish_query,
                         "min_rating": min_rating,
                         "max_price_band": max_price_band,
                         "open_now": open_now,
@@ -99,7 +101,7 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                 safe_limit = min(max(1, int(args["limit"])), 50)
                 cache_key = (
                     f"twiggy:cache:v1:restaurants:"
-                    f"{make_query_hash({'city': target_city, 'cuisine': args['cuisine'], 'min_rating': args['min_rating'], 'max_price_band': args['max_price_band'], 'open_now': args['open_now'], 'limit': safe_limit})}"
+                    f"{make_query_hash({'city': target_city, 'cuisine': args['cuisine'], 'dish_query': args['dish_query'], 'min_rating': args['min_rating'], 'max_price_band': args['max_price_band'], 'open_now': args['open_now'], 'limit': safe_limit})}"
                 )
                 cached = sync_cache_get(cache_key)
                 if cached is not None:
@@ -109,6 +111,7 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                     db,
                     city=target_city,
                     cuisine=args["cuisine"],
+                    dish_query=args["dish_query"],
                     min_rating=args["min_rating"],
                     max_price_band=args["max_price_band"],
                     open_only=args["open_now"],

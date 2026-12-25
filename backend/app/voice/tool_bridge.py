@@ -17,6 +17,7 @@ VOICE_TOOL_DECLARATIONS: list[dict[str, Any]] = [
             "properties": {
                 "city": {"type": "string"},
                 "cuisine": {"type": "string"},
+                "dish_query": {"type": "string"},
                 "min_rating": {"type": "number"},
                 "max_price_band": {"type": "integer"},
                 "open_now": {"type": "boolean"},
@@ -133,6 +134,7 @@ def execute_voice_tool(db: Session, user: User, name: str, args: dict[str, Any])
                 db,
                 city=args.get("city") or user.city,
                 cuisine=args.get("cuisine"),
+                dish_query=args.get("dish_query"),
                 min_rating=args.get("min_rating"),
                 max_price_band=args.get("max_price_band"),
                 open_only=args.get("open_now", True),

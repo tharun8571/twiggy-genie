@@ -17,6 +17,7 @@ def list_restaurants(
     open_only: bool = False,
     veg_only: bool = False,
     q: str | None = None,
+    dish_query: str | None = None,
     sort_by: str = "rating",
     sort_order: str = "desc",
     limit: int = 20,
@@ -45,6 +46,13 @@ def list_restaurants(
     if veg_only:
         veg_rest_ids = select(Dish.restaurant_id).where(Dish.veg_type == "veg").distinct()
         stmt = stmt.where(Restaurant.id.in_(veg_rest_ids))
+    if dish_query and dish_query.strip():
+        dish_rest_ids = (
+            select(Dish.restaurant_id)
+            .where(Dish.name.ilike(f"%{dish_query.strip()}%"))
+            .distinct()
+        )
+        stmt = stmt.where(Restaurant.id.in_(dish_rest_ids))
 
     sort_col = Restaurant.price_band if sort_by == "price_band" else Restaurant.rating
     stmt = stmt.order_by(sort_col.asc() if sort_order == "asc" else sort_col.desc())

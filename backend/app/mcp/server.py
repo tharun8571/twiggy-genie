@@ -33,19 +33,20 @@ def _err(exc: AppError) -> dict:
 def search_restaurants(
     city: str | None = None,
     cuisine: str | None = None,
+    dish_query: str | None = None,
     min_rating: float | None = None,
     max_price_band: int | None = None,
     open_now: bool = True,
     limit: int = 10,
 ) -> dict:
-    """Search for restaurants using city, cuisine, rating, price band, and availability filters."""
+    """Search restaurants using city, cuisine, dish_query (e.g. 'biryani', 'fried rice'), rating, price band, and open status."""
     SessionLocal = get_session_factory()
     with SessionLocal() as db:
         try:
             user = get_authenticated_mcp_user(db)
             target_city = city or user.city
             safe_limit = min(max(1, limit), 50)
-            cache_key = f"twiggy:cache:v1:restaurants:{make_query_hash({'city': target_city, 'cuisine': cuisine, 'min_rating': min_rating, 'max_price_band': max_price_band, 'open_now': open_now, 'limit': safe_limit})}"
+            cache_key = f"twiggy:cache:v1:restaurants:{make_query_hash({'city': target_city, 'cuisine': cuisine, 'dish_query': dish_query, 'min_rating': min_rating, 'max_price_band': max_price_band, 'open_now': open_now, 'limit': safe_limit})}"
             cached = sync_cache_get(cache_key)
             if cached is not None:
                 return _ok(cached)
@@ -54,6 +55,7 @@ def search_restaurants(
                 db,
                 city=target_city,
                 cuisine=cuisine,
+                dish_query=dish_query,
                 min_rating=min_rating,
                 max_price_band=max_price_band,
                 open_only=open_now,
