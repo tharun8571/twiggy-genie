@@ -56,6 +56,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+class _NormalizeMCPPathMiddleware:
+    """Rewrite /mcp to /mcp/ internally so clients never hit a 307 redirect."""
+
+    def __init__(self, asgi_app):
+        self.asgi_app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path") == "/mcp":
+            scope = dict(scope)
+            scope["path"] = "/mcp/"
+            if scope.get("raw_path") == b"/mcp":
+                scope["raw_path"] = b"/mcp/"
+        await self.asgi_app(scope, receive, send)
+
+
+app.add_middleware(_NormalizeMCPPathMiddleware)
+
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
 app.include_router(restaurants.router, prefix="/api/v1")
