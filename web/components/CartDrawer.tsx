@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Minus, Plus, ShoppingBag, Trash2, X, CheckCircle2 } from "lucide-react";
-import { apiFetch, CartData } from "@/lib/api";
+import { apiFetch, CartData, splitDishVariant } from "@/lib/api";
 import { OrderTrackingCard } from "@/components/OrderTrackingCard";
 
 interface CartDrawerProps {
@@ -137,10 +137,23 @@ export function CartDrawer({ open, onClose, cart, token, onRefreshCart }: CartDr
                   From <span className="font-medium text-white">{cart.restaurant.name}</span> · {cart.restaurant.city}
                 </div>
               )}
-              {cart.items.map((item) => (
+              {cart.items.map((item) => {
+                const { baseName, variant } = splitDishVariant(item.dish_name);
+                const isMulti = new Set(cart.items.map((x) => x.restaurant_name).filter(Boolean)).size > 1;
+                return (
                 <div key={item.id} className="flex items-center justify-between rounded-xl border border-[#303030] bg-[#1B1B1B] p-3">
-                  <div>
-                    <p className="text-sm font-medium">{item.dish_name}</p>
+                  <div className="min-w-0 pr-2">
+                    <div className="flex items-center gap-1.5">
+                      <p className="truncate text-sm font-medium">{baseName}</p>
+                      {variant && (
+                        <span className="shrink-0 rounded bg-[#242424] px-1.5 py-0.5 text-[10px] font-semibold text-[#F5A623]">
+                          {variant}
+                        </span>
+                      )}
+                    </div>
+                    {isMulti && item.restaurant_name && (
+                      <p className="truncate text-[10px] text-[#F5A623]/90">{item.restaurant_name}</p>
+                    )}
                     <p className="text-xs text-[#A5A5A5]">₹{item.unit_price} × {item.quantity}</p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -153,7 +166,8 @@ export function CartDrawer({ open, onClose, cart, token, onRefreshCart }: CartDr
                     </button>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

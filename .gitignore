@@ -22,3 +22,6 @@ web/out/
 # OS / Misc
 .DS_Store
 Thumbs.db
+
+# Local notes
+readmelocal.md

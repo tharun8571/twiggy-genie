@@ -2,6 +2,17 @@ import foodImages from "@/data/food-images.json";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
+const VARIANT_RE = /\s*\((Regular|Large|Special|Combo)\)\s*$/i;
+
+export function splitDishVariant(rawName: string): { baseName: string; variant: string | null } {
+  const match = rawName.match(VARIANT_RE);
+  if (!match) return { baseName: rawName, variant: null };
+  return {
+    baseName: rawName.replace(VARIANT_RE, "").trim(),
+    variant: match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase(),
+  };
+}
+
 export interface Restaurant {
   id: string;
   name: string;
@@ -30,6 +41,8 @@ export interface CartItem {
   id: string;
   dish_id: string;
   dish_name: string;
+  restaurant_id?: string | null;
+  restaurant_name?: string | null;
   quantity: number;
   unit_price: number;
   item_total: number;
@@ -37,7 +50,8 @@ export interface CartItem {
 
 export interface CartData {
   cart_id: string;
-  restaurant: { id: string; name: string; city: string; is_open: boolean } | null;
+  restaurant: { id: string | null; name: string; city: string; is_open: boolean } | null;
+  restaurants?: Array<{ id: string; name: string; city: string; is_open: boolean }>;
   items: CartItem[];
   subtotal: number;
   total_amount: number;
@@ -59,13 +73,14 @@ export function getFoodImage(
   dishId?: string,
   dishName?: string
 ): string {
-  const dishes = foodImages.dishes as Record<string, { secure_url?: string; image?: string }>;
-  if (dishId && dishes[dishId]) {
-    return dishes[dishId].secure_url || dishes[dishId].image || foodImages.fallback.image;
+  const fallbackUrl = (foodImages.fallback as { secure_url?: string; image?: string }).secure_url || "";
+  const dishes = foodImages.dishes as Record<string, { secure_url?: string }>;
+  if (dishId && dishes[dishId]?.secure_url) {
+    return dishes[dishId].secure_url!;
   }
-  const restaurants = foodImages.restaurants as Record<string, { secure_url?: string; image?: string }>;
-  if (restaurantId && restaurants[restaurantId]) {
-    return restaurants[restaurantId].secure_url || restaurants[restaurantId].image || foodImages.fallback.image;
+  const restaurants = foodImages.restaurants as Record<string, { secure_url?: string }>;
+  if (restaurantId && restaurants[restaurantId]?.secure_url) {
+    return restaurants[restaurantId].secure_url!;
   }
   const baseDishes = (foodImages as { base_dishes?: Record<string, { secure_url?: string }> }).base_dishes;
   if (dishName && baseDishes) {
@@ -74,18 +89,18 @@ export function getFoodImage(
       return baseDishes[cleanName].secure_url!;
     }
   }
-  const categories = foodImages.categories as Record<string, { secure_url?: string; image?: string }>;
+  const categories = foodImages.categories as Record<string, { secure_url?: string }>;
   if (dishName) {
     for (const [pattern, cat] of DISH_KEYWORDS) {
-      if (pattern.test(dishName) && categories[cat]) {
-        return categories[cat].secure_url || categories[cat].image || foodImages.fallback.image;
+      if (pattern.test(dishName) && categories[cat]?.secure_url) {
+        return categories[cat].secure_url!;
       }
     }
   }
-  if (cuisine && categories[cuisine]) {
-    return categories[cuisine].secure_url || categories[cuisine].image || foodImages.fallback.image;
+  if (cuisine && categories[cuisine]?.secure_url) {
+    return categories[cuisine].secure_url!;
   }
-  return foodImages.fallback.image;
+  return fallbackUrl;
 }
 
 export async function tryRefreshToken(): Promise<string | null> {

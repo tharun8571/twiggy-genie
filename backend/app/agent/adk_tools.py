@@ -11,7 +11,7 @@ from app.guardrails.tool_gateway import validate_tool_call
 from app.models.order import Order
 from app.models.order_confirmation import OrderConfirmation
 from app.models.user import User
-from app.services import cart_service, order_service, restaurant_service, weather_service
+from app.services import cart_service, order_service, restaurant_service, user_service, weather_service
 from app.services.cache_service import make_query_hash, sync_cache_get, sync_cache_set
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
@@ -220,6 +220,34 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                 return _err(exc)
 
     @traceable(run_type="tool")
+    def update_cart_item(item_id: str, quantity: int) -> dict:
+        """Update the quantity of a single item in the authenticated user's cart."""
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            try:
+                args = validate_tool_call("update_cart_item", {"item_id": item_id, "quantity": quantity})
+                user = _get_user(db)
+                return _ok(cart_service.update_cart_item(db, user, uuid.UUID(args["item_id"]), args["quantity"]))
+            except ValueError:
+                return _err(AppError(status_code=400, code="INVALID_ITEM_ID", message="Invalid item_id UUID."))
+            except AppError as exc:
+                return _err(exc)
+
+    @traceable(run_type="tool")
+    def remove_from_cart(item_id: str) -> dict:
+        """Remove a single item from the authenticated user's cart without clearing other items."""
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            try:
+                args = validate_tool_call("remove_from_cart", {"item_id": item_id})
+                user = _get_user(db)
+                return _ok(cart_service.remove_cart_item(db, user, uuid.UUID(args["item_id"])))
+            except ValueError:
+                return _err(AppError(status_code=400, code="INVALID_ITEM_ID", message="Invalid item_id UUID."))
+            except AppError as exc:
+                return _err(exc)
+
+    @traceable(run_type="tool")
     def view_cart(include_details: bool = True) -> dict:
         """View the authenticated user's current cart."""
         SessionLocal = get_session_factory()
@@ -234,7 +262,7 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
 
     @traceable(run_type="tool")
     def preview_order(delivery_address: str | None = None, high_value_approved: bool = False) -> dict:
-        """Validate the cart and generate an order preview with a confirmation ID."""
+        """Validate the cart and generate an order preview with a confirmation ID and delivery address."""
         SessionLocal = get_session_factory()
         with SessionLocal() as db:
             try:
@@ -243,7 +271,12 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                     {"delivery_address": delivery_address, "high_value_approved": high_value_approved},
                 )
                 user = _get_user(db)
-                preview = order_service.preview_order(db, user, high_value_approved=args["high_value_approved"])
+                preview = order_service.preview_order(
+                    db,
+                    user,
+                    high_value_approved=args["high_value_approved"],
+                    delivery_address=args.get("delivery_address"),
+                )
                 return _ok(preview)
             except AppError as exc:
                 return _err(exc)
@@ -253,8 +286,9 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
         confirmation_id: str,
         high_value_approved: bool = False,
         delivery_address: str | None = None,
+        address_confirmed: bool = False,
     ) -> dict:
-        """Place an order using a valid confirmation ID after explicit user approval."""
+        """Place an order using a valid confirmation ID after confirming the preview and delivery address."""
         SessionLocal = get_session_factory()
         with SessionLocal() as db:
             try:
@@ -264,6 +298,7 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                         "confirmation_id": confirmation_id,
                         "high_value_approved": high_value_approved,
                         "delivery_address": delivery_address,
+                        "address_confirmed": address_confirmed,
                     },
                 )
                 user = _get_user(db)
@@ -273,7 +308,13 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
                     if conf and conf.user_id == user.id and conf.used_at is None:
                         conf.high_value_approved = True
                         db.commit()
-                order = order_service.place_order(db, user, conf_uuid, delivery_address=args["delivery_address"])
+                order = order_service.place_order(
+                    db,
+                    user,
+                    conf_uuid,
+                    delivery_address=args["delivery_address"],
+                    address_confirmed=args.get("address_confirmed", False),
+                )
                 return _ok(order)
             except ValueError:
                 return _err(
@@ -395,10 +436,63 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
             except AppError as exc:
                 return _err(exc)
 
+    @traceable(run_type="tool")
+    def get_user_profile() -> dict:
+        """View the authenticated user's saved delivery address, allergens, default budget, and diet."""
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            try:
+                validate_tool_call("get_user_profile", {})
+                user = _get_user(db)
+                return _ok(user_service.get_profile_snapshot(user))
+            except AppError as exc:
+                return _err(exc)
+
+    @traceable(run_type="tool")
+    def update_user_profile(
+        address: str | None = None,
+        allergens: list[str] | None = None,
+        default_budget: float | None = None,
+        diet: str | None = None,
+        city: str | None = None,
+    ) -> dict:
+        """Update ONLY address, allergens, default_budget, diet (veg/jain/eggetarian/nonveg), or city when explicitly requested by the user."""
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            try:
+                payload = {
+                    k: v
+                    for k, v in {
+                        "address": address,
+                        "allergens": allergens,
+                        "default_budget": default_budget,
+                        "diet": diet,
+                        "city": city,
+                    }.items()
+                    if v is not None
+                }
+                args = validate_tool_call("update_user_profile", payload)
+                user = _get_user(db)
+                return _ok(
+                    user_service.update_allowed_profile_fields(
+                        db,
+                        user,
+                        address=args.get("address"),
+                        allergens=args.get("allergens"),
+                        default_budget=args.get("default_budget"),
+                        diet=args.get("diet"),
+                        city=args.get("city"),
+                    )
+                )
+            except AppError as exc:
+                return _err(exc)
+
     return [
         search_restaurants,
         get_menu,
         add_to_cart,
+        update_cart_item,
+        remove_from_cart,
         view_cart,
         preview_order,
         place_order,
@@ -407,4 +501,6 @@ def build_native_tools(user_id: uuid.UUID | str) -> list:
         get_order_timeline,
         clear_cart,
         get_weather,
+        get_user_profile,
+        update_user_profile,
     ]

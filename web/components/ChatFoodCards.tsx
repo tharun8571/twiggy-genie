@@ -15,7 +15,7 @@ import {
   UtensilsCrossed,
   XCircle,
 } from "lucide-react";
-import { apiFetch, getFoodImage } from "@/lib/api";
+import { apiFetch, getFoodImage, splitDishVariant } from "@/lib/api";
 
 export interface RestaurantCardItem {
   id: string;
@@ -94,6 +94,9 @@ export interface FoodCardGroup {
   restaurant_name?: string | null;
   total_amount?: number;
   eta_minutes?: number | null;
+  delivery_address?: string | null;
+  address_missing?: boolean;
+  requires_address_confirmation?: boolean;
   orders?: OrderSummaryItem[];
   events?: TimelineEventItem[];
   items: FoodCardItem[];
@@ -298,24 +301,37 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
           {group.items.map((item) => {
             const dishId = item.dish_id || item.id || "";
             const price = item.price ?? 0;
+            const { baseName, variant } = splitDishVariant(item.name);
             return (
               <div
                 key={dishId}
                 className="flex w-44 shrink-0 flex-col overflow-hidden rounded-xl border border-[#242424] bg-[#141414]"
               >
-                <FoodImg
-                  dishId={dishId}
-                  dishName={item.name}
-                  restaurantId={item.restaurant_id ?? group.restaurant_id}
-                  className="h-24 w-full"
-                />
+                <div className="relative">
+                  <FoodImg
+                    dishId={dishId}
+                    dishName={item.name}
+                    restaurantId={item.restaurant_id ?? group.restaurant_id}
+                    className="h-24 w-full"
+                  />
+                  {variant && (
+                    <span className="absolute left-1.5 top-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#F5A623] backdrop-blur-sm">
+                      {variant}
+                    </span>
+                  )}
+                </div>
                 <div className="flex flex-1 flex-col justify-between gap-2 p-2.5">
                   <div>
                     <div className="flex items-start gap-1.5">
                       <VegDot vegType={item.veg_type} />
-                      <p className="line-clamp-2 text-xs font-medium leading-snug text-white">{item.name}</p>
+                      <p className="line-clamp-2 text-xs font-medium leading-snug text-white">{baseName}</p>
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-[#8A8A8A]">
+                      {variant && (
+                        <span className="rounded bg-[#242424] px-1.5 py-0.5 font-medium text-[#F5A623]">
+                          {variant}
+                        </span>
+                      )}
                       {item.jain_friendly && (
                         <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-emerald-400">Jain</span>
                       )}
@@ -488,6 +504,30 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
         ) : null}
       </div>
 
+      {(isPreview || isConfirmation) && (
+        <div
+          className={`flex items-start gap-2 border-b border-[#222222] px-3 py-2 text-[11px] ${
+            isPreview && group.address_missing ? "bg-amber-500/10 text-amber-300" : "bg-[#161616] text-[#CFCFCF]"
+          }`}
+        >
+          <MapPin
+            className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+              isPreview && group.address_missing ? "text-amber-400" : "text-[#F5A623]"
+            }`}
+          />
+          <div className="min-w-0 flex-1">
+            <span className="font-medium text-white">
+              {isConfirmation ? "Delivering to: " : "Confirm delivery address: "}
+            </span>
+            {group.delivery_address ? (
+              <span>{group.delivery_address}</span>
+            ) : (
+              <span>No saved address — please reply with your delivery address before placing the order.</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {isPreview && (group.requires_high_value_approval || group.budget_exceeded) && (
         <div className="flex flex-col gap-1 border-b border-[#222222] bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300">
           {group.requires_high_value_approval && (
@@ -509,6 +549,7 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
         {group.items.map((item) => {
           const dishId = item.dish_id || item.id || "";
           const price = item.price ?? 0;
+          const { baseName, variant } = splitDishVariant(item.name);
           return (
             <div key={dishId} className="flex items-center gap-2.5 px-3 py-2">
               <FoodImg
@@ -518,7 +559,17 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
                 className="h-11 w-11 shrink-0 rounded-lg"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-medium text-white">{item.name}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-xs font-medium text-white">{baseName}</p>
+                  {variant && (
+                    <span className="shrink-0 rounded bg-[#242424] px-1.5 py-0.5 text-[9px] font-semibold text-[#F5A623]">
+                      {variant}
+                    </span>
+                  )}
+                </div>
+                {item.restaurant_name && new Set(group.items.map((x) => x.restaurant_name).filter(Boolean)).size > 1 && (
+                  <p className="truncate text-[10px] text-[#F5A623]/90">{item.restaurant_name}</p>
+                )}
                 <p className="text-[11px] text-[#A5A5A5]">
                   {item.quantity ?? 1} × ₹{Math.round(price)}
                 </p>
@@ -544,16 +595,24 @@ export function ChatFoodCards({ group, token, onCartMutated, onSendPrompt }: Cha
         <div className="border-t border-[#222222] bg-[#141414] p-2.5">
           <button
             type="button"
-            onClick={() =>
+            disabled={Boolean(group.address_missing)}
+            onClick={() => {
+              const addrClause = group.delivery_address
+                ? ` delivery_address="${group.delivery_address}", address_confirmed=true`
+                : "";
               onSendPrompt(
                 group.requires_high_value_approval
-                  ? `Yes, I explicitly confirm placing this high-value order (confirmation_id=${group.confirmation_id}, high_value_approved=true).`
-                  : `Yes, I confirm placing this order (confirmation_id=${group.confirmation_id}).`
-              )
-            }
-            className="w-full rounded-lg bg-[#F5A623] py-2 text-xs font-semibold text-black transition hover:bg-[#e09612]"
+                  ? `Yes, I confirm this high-value order and delivery address (confirmation_id=${group.confirmation_id}, high_value_approved=true,${addrClause}).`
+                  : `Yes, I confirm this order and delivery address (confirmation_id=${group.confirmation_id},${addrClause}).`
+              );
+            }}
+            className="w-full rounded-lg bg-[#F5A623] py-2 text-xs font-semibold text-black transition hover:bg-[#e09612] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {group.requires_high_value_approval ? "Confirm & Place High-Value Order" : "Confirm & Place Order"}
+            {group.address_missing
+              ? "Add Delivery Address to Place Order"
+              : group.requires_high_value_approval
+                ? "Confirm Address & Place High-Value Order"
+                : "Confirm Address & Place Order"}
           </button>
         </div>
       )}

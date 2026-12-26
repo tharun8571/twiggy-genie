@@ -55,7 +55,7 @@ erDiagram
 ### Guardrail Layers
 - **Input Gateway** (`app/guardrails/input_gateway.py`): length check, Unicode normalization, prompt-injection patterns, out-of-scope filter (weather allowed), secret redaction, sliding-window rate limit.
 - **Pre-Tool Gateway** (`app/guardrails/tool_gateway.py`): strict `ALLOWED_TOOLS` allowlist, Pydantic argument schemas (quantity bounds, `confirmation_id` length, `clear_cart` requires `confirmed=true`, `location` max length).
-- **Authoritative Service Rules** (`app/services/dietary_service.py`, `cart_service.py`, `order_service.py`): hard HTTP 403 on allergen/diet violations with safe alternatives, single-restaurant cart constraint, closed-restaurant block, server-side pricing only.
+- **Authoritative Service Rules** (`app/services/dietary_service.py`, `cart_service.py`, `order_service.py`): hard HTTP 403 on allergen/diet violations with safe alternatives, multi-restaurant cart support (validating open status & diet/allergens across every restaurant), closed-restaurant block, server-side pricing only.
 - **Output & Tool Response Guards** (`app/guardrails/output_validator.py`, `genie_agent.py`): recursive nested secret redaction (`_redact_nested`), unsafe HTML stripping, and internal prompt leakage blocking.
 
 ### Live Order Tracking (SSE)

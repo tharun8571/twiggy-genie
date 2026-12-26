@@ -24,7 +24,7 @@ SECRET_PATTERNS = [
 ]
 
 OUT_OF_SCOPE_PATTERNS = [
-    re.compile(r"\b(code|program|script|function|algorithm|python|java|javascript|c\+\+|sql\s+query|debug|compile|story|poem|essay|joke|riddle|homework|movie)\b", re.I),
+    re.compile(r"\b((write|source|fix|debug|generate|explain)\s+code|program|script|function|algorithm|python|java|javascript|c\+\+|sql\s+query|debug|compile|story|poem|essay|joke|riddle|homework|movie)\b", re.I),
 ]
 
 # Simple in-memory sliding-window rate limiter (per user_id)

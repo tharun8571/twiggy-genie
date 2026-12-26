@@ -18,7 +18,8 @@ export function useGeminiLive(
   onCartMutated?: () => Promise<void>,
   onTranscript?: (role: "user" | "assistant", content: string) => void,
   recentMessages?: VoiceTranscriptItem[],
-  onStructuredCard?: (card: FoodCardGroup) => void
+  onStructuredCard?: (card: FoodCardGroup) => void,
+  onHangUp?: () => void
 ) {
   const [state, setState] = useState<VoiceState>("idle");
   const [muted, setMuted] = useState(false);
@@ -43,6 +44,8 @@ export function useGeminiLive(
   onTranscriptRef.current = onTranscript;
   const onStructuredCardRef = useRef(onStructuredCard);
   onStructuredCardRef.current = onStructuredCard;
+  const onHangUpRef = useRef(onHangUp);
+  onHangUpRef.current = onHangUp;
 
   const playPcmAudio = (b64: string) => {
     try {
@@ -198,9 +201,10 @@ export function useGeminiLive(
             const toolCall = msg.toolCall as { functionCalls?: Array<{ id: string; name: string; args?: Record<string, unknown> }> } | undefined;
             if (toolCall?.functionCalls && sessionIdRef.current) {
               setState("processing");
+              let shouldHangUp = false;
               const responses = [];
               for (const fc of toolCall.functionCalls) {
-                const result = await apiFetch<{ structured_card?: FoodCardGroup } & Record<string, unknown>>(
+                const result = await apiFetch<{ structured_card?: FoodCardGroup; hang_up?: boolean } & Record<string, unknown>>(
                   "/api/v1/voice/tools/execute",
                   token,
                   {
@@ -212,6 +216,9 @@ export function useGeminiLive(
                     }),
                   }
                 );
+                if (fc.name === "end_voice_call" && result?.hang_up) {
+                  shouldHangUp = true;
+                }
                 if (result?.structured_card) {
                   const incoming = result.structured_card;
                   const existing = [...structuredCardsRef.current];
@@ -232,6 +239,12 @@ export function useGeminiLive(
               }
               const s = liveSessionRef.current as { sendToolResponse?: (r: unknown) => void } | null;
               s?.sendToolResponse?.({ functionResponses: responses });
+              if (shouldHangUp) {
+                window.setTimeout(() => {
+                  void stop();
+                  onHangUpRef.current?.();
+                }, 1800);
+              }
             }
           },
           onerror: (err: unknown) => {
@@ -244,6 +257,38 @@ export function useGeminiLive(
         },
       });
       liveSessionRef.current = live;
+
+      // Have Genie start the voice conversation first with a warm food-ordering greeting.
+      const greetingOptions = [
+        "Hey! I'm your Twiggy Genie assistant to help you order food. What are you craving today?",
+        "Hi there! I'm your personal food-ordering assistant from Twiggy Genie. What can I get for you?",
+        "Welcome! I'm Genie, your assistant to order delicious food fast. What would you like to eat?",
+        "Hello! I'm your Twiggy Genie ordering assistant, ready to find something tasty. What are you in the mood for?",
+      ];
+      const chosenGreeting = greetingOptions[Math.floor(Math.random() * greetingOptions.length)];
+      try {
+        const s = live as {
+          sendClientContent?: (params: {
+            turns: Array<{ role: string; parts: Array<{ text: string }> }>;
+            turnComplete: boolean;
+          }) => void;
+        };
+        s.sendClientContent?.({
+          turns: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `Greet the user right now in voice by saying warmly and naturally: "${chosenGreeting}"`,
+                },
+              ],
+            },
+          ],
+          turnComplete: true,
+        });
+      } catch {
+        // If proactive greeting fails, user can still speak normally.
+      }
 
       const source = audioCtx.createMediaStreamSource(mic);
       const processor = audioCtx.createScriptProcessor(4096, 1, 1);

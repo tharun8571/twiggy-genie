@@ -16,6 +16,8 @@ EXPECTED_TOOLS = {
     "search_restaurants",
     "get_menu",
     "add_to_cart",
+    "update_cart_item",
+    "remove_from_cart",
     "clear_cart",
     "view_cart",
     "preview_order",
@@ -24,6 +26,8 @@ EXPECTED_TOOLS = {
     "get_order_timeline",
     "cancel_order",
     "get_weather",
+    "get_user_profile",
+    "update_user_profile",
 }
 
 
@@ -66,7 +70,7 @@ def _tool_map(user_id: uuid.UUID) -> dict:
 def test_native_tools_match_mcp_toolset() -> None:
     tools = _tool_map(uuid.uuid4())
     assert set(tools.keys()) == EXPECTED_TOOLS
-    assert len(tools) == 11
+    assert len(tools) == 15
 
 
 def test_missing_user_profile_returns_401_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,7 +176,16 @@ def test_place_order_validates_confirmation_id_and_approves_high_value(monkeypat
     conf_id = uuid.uuid4()
     conf = SimpleNamespace(id=conf_id, user_id=user.id, used_at=None, high_value_approved=False)
     db.get.side_effect = lambda model, pk: user if model is User and pk == user.id else (conf if pk == conf_id else None)
-    monkeypatch.setattr(adk_tools.order_service, "place_order", lambda _db, _u, cid, delivery_address=None: {"order_id": "o1", "confirmation_id": str(cid)})
+    monkeypatch.setattr(
+        adk_tools.order_service,
+        "place_order",
+        lambda _db, _u, cid, delivery_address=None, address_confirmed=False: {
+            "order_id": "o1",
+            "confirmation_id": str(cid),
+            "delivery_address": delivery_address,
+            "address_confirmed": address_confirmed,
+        },
+    )
     tools = _tool_map(user.id)
 
     bad = tools["place_order"]("short")
@@ -263,7 +276,15 @@ def test_voice_tool_bridge_exposes_get_weather(monkeypatch: pytest.MonkeyPatch) 
 
     names = {d["name"] for d in tool_bridge.VOICE_TOOL_DECLARATIONS}
     assert "get_weather" in names
-    assert len(names) == 11
+    assert "get_user_profile" in names
+    assert "update_user_profile" in names
+    assert "update_cart_item" in names
+    assert "remove_from_cart" in names
+    assert "end_voice_call" in names
+    assert len(names) == 16
+
+    hangup = tool_bridge.execute_voice_tool(MagicMock(), _make_user(), "end_voice_call", {"reason": "bye"})
+    assert hangup["success"] is True and hangup["hang_up"] is True
 
     user = _make_user(city="Chennai")
     monkeypatch.setattr(tool_bridge.weather_service, "get_weather", lambda loc: {"available": True, "location": loc})
@@ -277,11 +298,43 @@ def test_build_genie_runner_wires_native_tools_and_callbacks(monkeypatch: pytest
     monkeypatch.setattr(genie_agent, "get_session_service", lambda: fake_session_service)
     runner, toolset = genie_agent.build_genie_runner(uuid.uuid4(), memory_context="\nCity: Bengaluru")
     assert toolset is None
-    assert len(runner.agent.tools) == 11
+    assert len(runner.agent.tools) == 15
     assert runner.agent.before_model_callback is not None
     assert runner.agent.after_model_callback is not None
     assert runner.agent.before_tool_callback is not None
     assert runner.agent.after_tool_callback is not None
+
+
+def test_profile_tools_edit_only_allowed_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _make_user(diet="veg", allergens=["peanut"], city="Bengaluru")
+    _setup_fake_db(monkeypatch, user)
+    tools = _tool_map(user.id)
+
+    prof = tools["get_user_profile"]()
+    assert prof["success"] is True
+    assert prof["data"]["editable_fields"] == ["address", "allergens", "default_budget", "diet", "city"]
+
+    updated = tools["update_user_profile"](
+        address="42 Indiranagar, Bengaluru",
+        allergens=["Dairy", "peanut"],
+        default_budget=850.0,
+        diet="jain",
+        city="Mumbai",
+    )
+    assert updated["success"] is True
+    assert user.address == "42 Indiranagar, Bengaluru"
+    assert user.allergens == ["dairy", "peanut"]
+    assert user.default_budget == 850.0
+    assert user.diet == "jain"
+    assert user.city == "Mumbai"
+
+    bad_diet = tools["update_user_profile"](diet="keto")
+    assert bad_diet["success"] is False
+    assert bad_diet["error"]["code"] == "INVALID_TOOL_ARGUMENTS"
+
+    empty = tools["update_user_profile"]()
+    assert empty["success"] is False
+    assert empty["error"]["code"] == "INVALID_TOOL_ARGUMENTS"
 
 
 def test_build_genie_runner_mcp_mode(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -297,3 +350,35 @@ def test_build_genie_runner_mcp_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(runner.agent.tools) == 1
     assert runner.agent.before_tool_callback is not None
     assert runner.agent.after_tool_callback is not None
+
+
+def test_profile_tools_edit_only_allowed_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _make_user(diet="veg", allergens=["peanut"], city="Bengaluru")
+    _setup_fake_db(monkeypatch, user)
+    tools = _tool_map(user.id)
+
+    prof = tools["get_user_profile"]()
+    assert prof["success"] is True
+    assert prof["data"]["editable_fields"] == ["address", "allergens", "default_budget", "diet", "city"]
+
+    updated = tools["update_user_profile"](
+        address="42 Indiranagar, Bengaluru",
+        allergens=["Dairy", "peanut"],
+        default_budget=850.0,
+        diet="jain",
+        city="Mumbai",
+    )
+    assert updated["success"] is True
+    assert user.address == "42 Indiranagar, Bengaluru"
+    assert user.allergens == ["dairy", "peanut"]
+    assert user.default_budget == 850.0
+    assert user.diet == "jain"
+    assert user.city == "Mumbai"
+
+    bad_diet = tools["update_user_profile"](diet="keto")
+    assert bad_diet["success"] is False
+    assert bad_diet["error"]["code"] == "INVALID_TOOL_ARGUMENTS"
+
+    empty = tools["update_user_profile"]()
+    assert empty["success"] is False
+    assert empty["error"]["code"] == "INVALID_TOOL_ARGUMENTS"

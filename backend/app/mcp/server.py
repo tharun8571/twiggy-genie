@@ -10,7 +10,7 @@ from app.core.exceptions import AppError
 from app.guardrails.tool_gateway import validate_tool_call
 from app.mcp.auth import build_mcp_auth_provider
 from app.mcp.context import get_authenticated_mcp_user
-from app.services import cart_service, order_service, restaurant_service, weather_service
+from app.services import cart_service, order_service, restaurant_service, user_service, weather_service
 from app.services.cache_service import make_query_hash, sync_cache_get, sync_cache_set
 from app.services.dietary_service import is_dish_allowed_for_diet, normalize_allergens
 
@@ -145,9 +145,42 @@ def add_to_cart(dish_id: str, quantity: int = 1) -> dict:
     SessionLocal = get_session_factory()
     with SessionLocal() as db:
         try:
+            args = validate_tool_call("add_to_cart", {"dish_id": dish_id, "quantity": quantity})
             user = get_authenticated_mcp_user(db)
-            cart_data = cart_service.add_item_to_cart(db, user, dish_id, quantity)
+            cart_data = cart_service.add_item_to_cart(db, user, args["dish_id"], args["quantity"])
             return _ok(cart_data)
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+@traceable(run_type="tool")
+def update_cart_item(item_id: str, quantity: int) -> dict:
+    """Update the quantity of a single item in the authenticated user's cart."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            args = validate_tool_call("update_cart_item", {"item_id": item_id, "quantity": quantity})
+            user = get_authenticated_mcp_user(db)
+            return _ok(cart_service.update_cart_item(db, user, uuid.UUID(args["item_id"]), args["quantity"]))
+        except ValueError:
+            return _err(AppError(status_code=400, code="INVALID_ITEM_ID", message="Invalid item_id UUID."))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+@traceable(run_type="tool")
+def remove_from_cart(item_id: str) -> dict:
+    """Remove a single item from the authenticated user's cart without clearing other items."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            args = validate_tool_call("remove_from_cart", {"item_id": item_id})
+            user = get_authenticated_mcp_user(db)
+            return _ok(cart_service.remove_cart_item(db, user, uuid.UUID(args["item_id"])))
+        except ValueError:
+            return _err(AppError(status_code=400, code="INVALID_ITEM_ID", message="Invalid item_id UUID."))
         except AppError as exc:
             return _err(exc)
 
@@ -169,12 +202,17 @@ def view_cart(include_details: bool = True) -> dict:
 @mcp.tool()
 @traceable(run_type="tool")
 def preview_order(delivery_address: str | None = None, high_value_approved: bool = False) -> dict:
-    """Validate the cart and generate an order preview with a confirmation ID."""
+    """Validate the cart and generate an order preview with a confirmation ID and delivery address."""
     SessionLocal = get_session_factory()
     with SessionLocal() as db:
         try:
             user = get_authenticated_mcp_user(db)
-            preview = order_service.preview_order(db, user, high_value_approved=high_value_approved)
+            preview = order_service.preview_order(
+                db,
+                user,
+                high_value_approved=high_value_approved,
+                delivery_address=delivery_address,
+            )
             return _ok(preview)
         except AppError as exc:
             return _err(exc)
@@ -182,8 +220,13 @@ def preview_order(delivery_address: str | None = None, high_value_approved: bool
 
 @mcp.tool()
 @traceable(run_type="tool")
-def place_order(confirmation_id: str, high_value_approved: bool = False, delivery_address: str | None = None) -> dict:
-    """Place an order using a valid confirmation ID after explicit user approval."""
+def place_order(
+    confirmation_id: str,
+    high_value_approved: bool = False,
+    delivery_address: str | None = None,
+    address_confirmed: bool = False,
+) -> dict:
+    """Place an order using a valid confirmation ID after confirming the preview and delivery address."""
     SessionLocal = get_session_factory()
     with SessionLocal() as db:
         try:
@@ -195,7 +238,13 @@ def place_order(confirmation_id: str, high_value_approved: bool = False, deliver
                 if conf and conf.user_id == user.id:
                     conf.high_value_approved = True
                     db.commit()
-            order = order_service.place_order(db, user, conf_uuid, delivery_address=delivery_address)
+            order = order_service.place_order(
+                db,
+                user,
+                conf_uuid,
+                delivery_address=delivery_address,
+                address_confirmed=address_confirmed,
+            )
             return _ok(order)
         except ValueError:
             return _err(AppError(status_code=400, code="INVALID_CONFIRMATION_ID", message="Invalid confirmation_id UUID."))
@@ -297,5 +346,60 @@ def get_weather(location: str | None = None) -> dict:
             user = get_authenticated_mcp_user(db)
             target_location = (args.get("location") or user.city or "").strip()
             return _ok(weather_service.get_weather(target_location))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+@traceable(run_type="tool")
+def get_user_profile() -> dict:
+    """View the authenticated user's saved delivery address, allergens, default budget, and diet."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            validate_tool_call("get_user_profile", {})
+            user = get_authenticated_mcp_user(db)
+            return _ok(user_service.get_profile_snapshot(user))
+        except AppError as exc:
+            return _err(exc)
+
+
+@mcp.tool()
+@traceable(run_type="tool")
+def update_user_profile(
+    address: str | None = None,
+    allergens: list[str] | None = None,
+    default_budget: float | None = None,
+    diet: str | None = None,
+    city: str | None = None,
+) -> dict:
+    """Update ONLY address, allergens, default_budget, diet (veg/jain/eggetarian/nonveg), or city when explicitly requested by the user."""
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        try:
+            payload = {
+                k: v
+                for k, v in {
+                    "address": address,
+                    "allergens": allergens,
+                    "default_budget": default_budget,
+                    "diet": diet,
+                    "city": city,
+                }.items()
+                if v is not None
+            }
+            args = validate_tool_call("update_user_profile", payload)
+            user = get_authenticated_mcp_user(db)
+            return _ok(
+                user_service.update_allowed_profile_fields(
+                    db,
+                    user,
+                    address=args.get("address"),
+                    allergens=args.get("allergens"),
+                    default_budget=args.get("default_budget"),
+                    diet=args.get("diet"),
+                    city=args.get("city"),
+                )
+            )
         except AppError as exc:
             return _err(exc)

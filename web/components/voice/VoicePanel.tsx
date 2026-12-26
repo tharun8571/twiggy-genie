@@ -33,7 +33,8 @@ export function VoicePanel({
     onCartMutated,
     onTranscript,
     recentMessages,
-    onStructuredCard
+    onStructuredCard,
+    onClose
   );
 
   useEffect(() => {

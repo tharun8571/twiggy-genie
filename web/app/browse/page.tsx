@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { MapPin, Search, ShoppingBag, Sparkles, Star, Store, User as UserIcon, LogOut, X } from "lucide-react";
-import { apiFetch, CartData, Dish, getFoodImage, Restaurant } from "@/lib/api";
+import { apiFetch, CartData, Dish, getFoodImage, Restaurant, splitDishVariant } from "@/lib/api";
 import { AuthModal } from "@/components/AuthModal";
 import { CartDrawer } from "@/components/CartDrawer";
 import { ProfileModal } from "@/components/ProfileModal";
@@ -230,14 +230,21 @@ export default function BrowsePage() {
         <section>
           <h2 className="mb-4 text-lg font-semibold">Recommended Dishes in {city}</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {dishes.map((d) => (
+            {dishes.map((d) => {
+              const { baseName, variant } = splitDishVariant(d.name);
+              return (
               <div key={d.id} className="overflow-hidden rounded-2xl border border-[#303030] bg-[#1B1B1B]">
                 <div className="relative h-36 w-full bg-[#242424]">
-                  <Image src={getFoodImage(null, d.restaurant_id, d.id, d.name)} alt={d.name} fill className="object-cover" />
+                  <Image src={getFoodImage(null, d.restaurant_id, d.id, d.name)} alt={d.name} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw" className="object-cover" />
+                  {variant && (
+                    <span className="absolute left-2 top-2 rounded-md bg-black/75 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#F5A623] backdrop-blur-sm">
+                      {variant}
+                    </span>
+                  )}
                 </div>
                 <div className="p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-sm font-medium">{d.name}</h3>
+                    <h3 className="truncate text-sm font-medium">{baseName}</h3>
                     <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${d.veg_type === "veg" ? "bg-emerald-400" : d.veg_type === "egg" ? "bg-amber-400" : "bg-red-500"}`} />
                   </div>
                   <div className="mt-2 flex items-center justify-between">
@@ -267,7 +274,8 @@ export default function BrowsePage() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       </main>
@@ -285,12 +293,15 @@ export default function BrowsePage() {
               </button>
             </div>
             <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
-              {menu.map((d) => (
+              {menu.map((d) => {
+                const { baseName, variant } = splitDishVariant(d.name);
+                return (
                 <div key={d.id} className="flex items-center justify-between rounded-xl border border-[#303030] bg-[#1B1B1B] p-3.5">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`h-2.5 w-2.5 rounded-full ${d.veg_type === "veg" ? "bg-emerald-400" : d.veg_type === "egg" ? "bg-amber-400" : "bg-red-500"}`} />
-                      <span className="text-sm font-medium">{d.name}</span>
+                      <span className="text-sm font-medium">{baseName}</span>
+                      {variant && <span className="rounded bg-[#242424] px-1.5 py-0.5 text-[10px] font-semibold text-[#F5A623]">{variant}</span>}
                       {d.jain_friendly && <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] text-emerald-300">Jain</span>}
                     </div>
                     <p className="mt-1 text-xs text-[#A5A5A5]">
@@ -321,7 +332,8 @@ export default function BrowsePage() {
                     );
                   })()}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

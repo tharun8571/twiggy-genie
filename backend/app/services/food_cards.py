@@ -1,7 +1,37 @@
+import json
 from typing import Any
 
 MAX_MENU_CARDS = 6
 MAX_RESTAURANT_CARDS = 6
+
+
+def _unwrap_tool_response(response: Any) -> dict[str, Any] | None:
+    """Normalize native and FastMCP/ADK-wrapped tool responses to {success, data}."""
+    if isinstance(response, str):
+        try:
+            response = json.loads(response)
+        except (ValueError, TypeError):
+            return None
+    if not isinstance(response, dict):
+        return None
+    if response.get("success") is True and isinstance(response.get("data"), dict):
+        return response
+    if isinstance(response.get("structuredContent"), dict):
+        inner = _unwrap_tool_response(response["structuredContent"])
+        if inner:
+            return inner
+    if isinstance(response.get("result"), dict):
+        inner = _unwrap_tool_response(response["result"])
+        if inner:
+            return inner
+    content = response.get("content")
+    if isinstance(content, list):
+        for item in content:
+            if isinstance(item, dict) and isinstance(item.get("text"), str):
+                inner = _unwrap_tool_response(item["text"])
+                if inner:
+                    return inner
+    return None
 
 
 def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | None:
@@ -10,11 +40,10 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
     Never invents image URLs or parses free-form LLM text; only maps verified records
     from successful tool outputs.
     """
-    if not isinstance(response, dict) or response.get("success") is not True:
+    unwrapped = _unwrap_tool_response(response)
+    if not unwrapped:
         return None
-    data = response.get("data")
-    if not isinstance(data, dict):
-        return None
+    data = unwrapped["data"]
 
     if tool_name == "search_restaurants":
         raw_rests = data.get("restaurants") or []
@@ -94,8 +123,8 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
                 "price": float(i.get("unit_price", 0)),
                 "quantity": int(i.get("quantity", 1)),
                 "item_total": float(i.get("item_total", 0)),
-                "restaurant_id": rest.get("id"),
-                "restaurant_name": rest.get("name"),
+                "restaurant_id": i.get("restaurant_id") or rest.get("id"),
+                "restaurant_name": i.get("restaurant_name") or rest.get("name"),
             }
             for i in raw_items
             if i.get("dish_id")
@@ -124,8 +153,8 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
                 "price": float(i.get("unit_price", 0)),
                 "quantity": int(i.get("quantity", 1)),
                 "item_total": float(i.get("item_total", 0)),
-                "restaurant_id": rest.get("id"),
-                "restaurant_name": rest.get("name"),
+                "restaurant_id": i.get("restaurant_id") or rest.get("id"),
+                "restaurant_name": i.get("restaurant_name") or rest.get("name"),
             }
             for i in raw_items
             if i.get("dish_id")
@@ -144,6 +173,9 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
             "restaurant_name": rest.get("name"),
             "total_amount": float(data.get("total_amount", data.get("subtotal", 0))),
             "eta_minutes": delivery_est.get("estimated_delivery_minutes"),
+            "delivery_address": data.get("delivery_address"),
+            "address_missing": bool(data.get("address_missing", False)),
+            "requires_address_confirmation": bool(data.get("requires_address_confirmation", True)),
             "items": items,
         }
 
@@ -159,8 +191,8 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
                 "price": float(i.get("unit_price", 0)),
                 "quantity": int(i.get("quantity", 1)),
                 "item_total": float(i.get("unit_price", 0)) * int(i.get("quantity", 1)),
-                "restaurant_id": rest.get("id"),
-                "restaurant_name": rest.get("name"),
+                "restaurant_id": i.get("restaurant_id") or rest.get("id"),
+                "restaurant_name": i.get("restaurant_name") or rest.get("name"),
             }
             for i in raw_items
             if i.get("dish_id")
@@ -176,6 +208,7 @@ def extract_food_card_group(tool_name: str, response: Any) -> dict[str, Any] | N
             "restaurant_name": rest.get("name"),
             "total_amount": float(data.get("total_amount", 0)),
             "eta_minutes": data.get("estimated_delivery_minutes"),
+            "delivery_address": data.get("delivery_address"),
             "items": items,
         }
 

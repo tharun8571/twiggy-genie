@@ -13,9 +13,14 @@ TOOL_RISK_MAP: dict[str, RiskType] = {
     "track_order": "LOW",
     "get_order_timeline": "LOW",
     "get_weather": "LOW",
+    "get_user_profile": "LOW",
+    "end_voice_call": "LOW",
     "add_to_cart": "MEDIUM",
+    "update_cart_item": "MEDIUM",
+    "remove_from_cart": "MEDIUM",
     "clear_cart": "MEDIUM",
     "preview_order": "MEDIUM",
+    "update_user_profile": "MEDIUM",
     "place_order": "HIGH",
     "cancel_order": "HIGH",
 }
@@ -36,10 +41,24 @@ class _AddToCartArgs(BaseModel):
     quantity: int = Field(..., ge=1, le=50)
 
 
+class _UpdateCartItemArgs(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    item_id: str = Field(..., min_length=32, max_length=64)
+    quantity: int = Field(..., ge=1, le=50)
+
+
+class _RemoveFromCartArgs(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    item_id: str = Field(..., min_length=32, max_length=64)
+
+
 class _PlaceOrderArgs(BaseModel):
     confirmation_id: str = Field(..., min_length=32, max_length=64)
     delivery_address: str | None = Field(default=None, max_length=500)
     high_value_approved: bool = False
+    address_confirmed: bool = False
 
 
 class _ClearCartArgs(BaseModel):
@@ -48,6 +67,16 @@ class _ClearCartArgs(BaseModel):
 
 class _GetWeatherArgs(BaseModel):
     location: str | None = Field(default=None, max_length=100)
+
+
+class _UpdateUserProfileArgs(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    address: str | None = Field(default=None, min_length=3, max_length=500)
+    allergens: list[str] | None = Field(default=None, max_length=20)
+    default_budget: float | None = Field(default=None, ge=0.0, le=100000.0)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] | None = None
+    city: str | None = Field(default=None, min_length=2, max_length=100)
 
 
 def evaluate_tool_call(tool_name: str, args: dict[str, Any]) -> PreToolDecision:
@@ -64,10 +93,26 @@ def evaluate_tool_call(tool_name: str, args: dict[str, Any]) -> PreToolDecision:
     try:
         if tool_name == "add_to_cart":
             validated = _AddToCartArgs.model_validate(args).model_dump()
+        elif tool_name == "update_cart_item":
+            validated = _UpdateCartItemArgs.model_validate(args).model_dump()
+        elif tool_name == "remove_from_cart":
+            validated = _RemoveFromCartArgs.model_validate(args).model_dump()
         elif tool_name == "place_order":
             validated = _PlaceOrderArgs.model_validate(args).model_dump()
         elif tool_name == "get_weather":
             validated = _GetWeatherArgs.model_validate(args).model_dump()
+        elif tool_name == "update_user_profile":
+            validated = _UpdateUserProfileArgs.model_validate(args).model_dump()
+            if all(
+                validated[k] is None
+                for k in ("address", "allergens", "default_budget", "diet", "city")
+            ):
+                return PreToolDecision(
+                    decision="BLOCK",
+                    tool_name=tool_name,
+                    risk=risk,
+                    reason="Provide at least one editable field: address, allergens, default_budget, diet, or city.",
+                )
         elif tool_name == "clear_cart":
             validated = _ClearCartArgs.model_validate(args).model_dump()
             if not validated["confirmed"]:

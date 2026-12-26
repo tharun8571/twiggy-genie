@@ -57,22 +57,90 @@ def compute_cart_snapshot_hash(cart: Cart, db: Session) -> tuple[str, Decimal, R
     return digest, subtotal, restaurant, pairs
 
 
-def preview_order(db: Session, user: User, high_value_approved: bool = False) -> dict:
+def _collect_cart_restaurants(db: Session, pairs: list[tuple[Dish, int]]) -> list[Restaurant]:
+    """Return all unique restaurants represented in the cart in deterministic order."""
+    by_id: dict[str, Restaurant] = {}
+    for dish, _qty in pairs:
+        if dish.restaurant_id not in by_id:
+            rest = db.get(Restaurant, dish.restaurant_id)
+            if not rest:
+                raise AppError(
+                    status_code=404,
+                    code="RESTAURANT_NOT_FOUND",
+                    message=f"Restaurant '{dish.restaurant_id}' not found.",
+                )
+            by_id[rest.id] = rest
+    return list(by_id.values())
+
+
+def _summarize_restaurants(restaurants: list[Restaurant]) -> tuple[dict | None, list[dict]]:
+    serialized = [
+        {"id": r.id, "name": r.name, "city": r.city, "is_open": r.is_open} for r in restaurants
+    ]
+    if len(serialized) == 1:
+        return serialized[0], serialized
+    if len(serialized) > 1:
+        return (
+            {
+                "id": None,
+                "name": f"{len(serialized)} restaurants",
+                "city": serialized[0]["city"],
+                "is_open": all(r["is_open"] for r in serialized),
+            },
+            serialized,
+        )
+    return None, []
+
+
+def _estimate_multi_restaurant_eta(
+    pairs: list[tuple[Dish, int]], restaurants: list[Restaurant]
+) -> dict:
+    """Estimate combined ETA as the maximum ETA across all restaurants in the cart."""
+    prep_by_rest: dict[str, list[int]] = {}
+    for dish, _qty in pairs:
+        prep_by_rest.setdefault(dish.restaurant_id, []).append(dish.prep_minutes or 15)
+    estimates = [
+        estimate_delivery_eta(prep_by_rest[r.id], r.latitude, r.longitude) for r in restaurants
+    ]
+    return max(estimates, key=lambda e: e.get("estimated_delivery_minutes", 0))
+
+
+def preview_order(
+    db: Session,
+    user: User,
+    high_value_approved: bool = False,
+    delivery_address: str | None = None,
+) -> dict:
     settings = get_settings()
     cart = get_or_create_active_cart(db, user.id)
-    snapshot_hash, subtotal, restaurant, pairs = compute_cart_snapshot_hash(cart, db)
+    snapshot_hash, subtotal, _first_restaurant, pairs = compute_cart_snapshot_hash(cart, db)
+    restaurants = _collect_cart_restaurants(db, pairs)
+    rest_names = {r.id: r.name for r in restaurants}
 
-    if not restaurant.is_open:
-        raise AppError(status_code=400, code="RESTAURANT_CLOSED", message="Restaurant is currently closed.")
+    for rest in restaurants:
+        if not rest.is_open:
+            closed_item_ids = [
+                str(ci.id)
+                for ci in cart.items
+                if any(d.id == ci.dish_id and d.restaurant_id == rest.id for d, _q in pairs)
+            ]
+            raise AppError(
+                status_code=400,
+                code="RESTAURANT_CLOSED",
+                message=f"Restaurant '{rest.name}' is currently closed. Remove or replace its item(s) to continue.",
+                details={
+                    "restaurant_id": rest.id,
+                    "restaurant_name": rest.name,
+                    "cart_item_ids": closed_item_ids,
+                    "suggested_action": "remove_or_replace",
+                },
+            )
 
     for dish, _qty in pairs:
         validate_dish_for_user(db, dish, user)
 
-    eta = estimate_delivery_eta(
-        [d.prep_minutes or 15 for d, _ in pairs],
-        restaurant.latitude,
-        restaurant.longitude,
-    )
+    eta = _estimate_multi_restaurant_eta(pairs, restaurants)
+    restaurant_summary, restaurants_list = _summarize_restaurants(restaurants)
 
     requires_high_value_approval = float(subtotal) > settings.HIGH_VALUE_ORDER_THRESHOLD
     approved = high_value_approved if requires_high_value_approval else True
@@ -92,14 +160,19 @@ def preview_order(db: Session, user: User, high_value_approved: bool = False) ->
     db.commit()
     db.refresh(confirmation)
 
+    effective_address = (delivery_address or "").strip() or (user.address or "").strip() or None
+
     return {
         "confirmation_id": str(confirmation.id),
         "expires_at": expires_at.isoformat(),
-        "restaurant": {"id": restaurant.id, "name": restaurant.name, "city": restaurant.city},
+        "restaurant": restaurant_summary,
+        "restaurants": restaurants_list,
         "items": [
             {
                 "dish_id": d.id,
                 "name": d.name,
+                "restaurant_id": d.restaurant_id,
+                "restaurant_name": rest_names.get(d.restaurant_id),
                 "quantity": q,
                 "unit_price": float(d.price),
                 "item_total": float(Decimal(str(d.price)) * q),
@@ -108,6 +181,9 @@ def preview_order(db: Session, user: User, high_value_approved: bool = False) ->
         ],
         "subtotal": float(subtotal),
         "delivery_estimate": eta,
+        "delivery_address": effective_address,
+        "address_missing": effective_address is None,
+        "requires_address_confirmation": True,
         "total_amount": float(subtotal),
         "requires_high_value_approval": requires_high_value_approval,
         "high_value_approved": approved,
@@ -118,7 +194,11 @@ def preview_order(db: Session, user: User, high_value_approved: bool = False) ->
 
 
 def place_order(
-    db: Session, user: User, confirmation_id: uuid.UUID, delivery_address: str | None = None
+    db: Session,
+    user: User,
+    confirmation_id: uuid.UUID,
+    delivery_address: str | None = None,
+    address_confirmed: bool = False,
 ) -> dict:
     now = datetime.now(timezone.utc)
     confirmation = db.scalar(
@@ -137,7 +217,7 @@ def place_order(
     if not cart or cart.user_id != user.id or cart.status != "ACTIVE":
         raise AppError(status_code=409, code="INVALID_CART", message="Cart is no longer active.")
 
-    snapshot_hash, subtotal, restaurant, pairs = compute_cart_snapshot_hash(cart, db)
+    snapshot_hash, subtotal, _first_restaurant, pairs = compute_cart_snapshot_hash(cart, db)
     if snapshot_hash != confirmation.cart_snapshot_hash:
         raise AppError(
             status_code=409,
@@ -145,8 +225,26 @@ def place_order(
             message="Cart contents or prices changed after preview. Generate a new preview.",
         )
 
-    if not restaurant.is_open:
-        raise AppError(status_code=400, code="RESTAURANT_CLOSED", message="Restaurant is currently closed.")
+    restaurants = _collect_cart_restaurants(db, pairs)
+    rest_names = {r.id: r.name for r in restaurants}
+    for rest in restaurants:
+        if not rest.is_open:
+            closed_item_ids = [
+                str(ci.id)
+                for ci in cart.items
+                if any(d.id == ci.dish_id and d.restaurant_id == rest.id for d, _q in pairs)
+            ]
+            raise AppError(
+                status_code=400,
+                code="RESTAURANT_CLOSED",
+                message=f"Restaurant '{rest.name}' is currently closed. Remove or replace its item(s) to continue.",
+                details={
+                    "restaurant_id": rest.id,
+                    "restaurant_name": rest.name,
+                    "cart_item_ids": closed_item_ids,
+                    "suggested_action": "remove_or_replace",
+                },
+            )
 
     for dish, _qty in pairs:
         validate_dish_for_user(db, dish, user)
@@ -159,13 +257,16 @@ def place_order(
             message=f"Order exceeds ₹{int(settings.HIGH_VALUE_ORDER_THRESHOLD)}; explicit high_value_approved=true is required.",
         )
 
-    eta = estimate_delivery_eta(
-        [d.prep_minutes or 15 for d, _ in pairs],
-        restaurant.latitude,
-        restaurant.longitude,
-    )
+    eta = _estimate_multi_restaurant_eta(pairs, restaurants)
+    restaurant_summary, restaurants_list = _summarize_restaurants(restaurants)
 
-    address = delivery_address or user.address or user.city or "Default Address"
+    address = (delivery_address or "").strip() or (user.address or "").strip() or (user.city or "").strip()
+    if not address:
+        raise AppError(
+            status_code=400,
+            code="DELIVERY_ADDRESS_REQUIRED",
+            message="Please provide or save a delivery address before placing the order.",
+        )
     order = Order(
         user_id=user.id,
         cart_id=cart.id,
@@ -188,7 +289,11 @@ def place_order(
     db.refresh(order)
 
     try:
-        save_order_memory(db, user.id, restaurant.name, [d.name for d, _ in pairs])
+        dishes_by_rest: dict[str, list[str]] = {}
+        for dish, _qty in pairs:
+            dishes_by_rest.setdefault(dish.restaurant_id, []).append(dish.name)
+        for rest in restaurants:
+            save_order_memory(db, user.id, rest.name, dishes_by_rest.get(rest.id, []))
     except Exception:
         pass
 
@@ -196,11 +301,21 @@ def place_order(
         "order_id": str(order.id),
         "status": order.status,
         "items": [
-            {"dish_id": d.id, "name": d.name, "quantity": q, "unit_price": float(d.price)}
+            {
+                "dish_id": d.id,
+                "name": d.name,
+                "restaurant_id": d.restaurant_id,
+                "restaurant_name": rest_names.get(d.restaurant_id),
+                "quantity": q,
+                "unit_price": float(d.price),
+            }
             for d, q in pairs
         ],
-        "restaurant": {"id": restaurant.id, "name": restaurant.name, "city": restaurant.city},
+        "restaurant": restaurant_summary,
+        "restaurants": restaurants_list,
         "total_amount": float(order.total_amount),
+        "delivery_address": order.delivery_address,
+        "address_confirmed": bool(address_confirmed),
         "estimated_delivery_minutes": order.estimated_delivery_minutes,
         "created_at": order.created_at.isoformat(),
     }
