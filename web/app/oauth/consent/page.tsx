@@ -38,8 +38,13 @@ function ConsentContent() {
   const [token, setToken] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
 
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [city, setCity] = useState("Bengaluru");
+  const [diet, setDiet] = useState<"veg" | "nonveg" | "jain" | "eggetarian">("veg");
+  const [allergens, setAllergens] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
 
   const [details, setDetails] = useState<AuthorizationDetails | null>(null);
@@ -105,21 +110,46 @@ function ConsentContent() {
     e.preventDefault();
     setLoginLoading(true);
     setError(null);
+    setStatusMessage(null);
     try {
-      const res = await apiFetch<{
-        access_token: string;
-        refresh_token?: string | null;
-      }>("/api/v1/auth/login", null, {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      localStorage.setItem("twiggy_token", res.access_token);
-      if (res.refresh_token) {
-        localStorage.setItem("twiggy_refresh_token", res.refresh_token);
+      if (authMode === "login") {
+        const res = await apiFetch<{
+          access_token: string;
+          refresh_token?: string | null;
+        }>("/api/v1/auth/login", null, {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
+        localStorage.setItem("twiggy_token", res.access_token);
+        if (res.refresh_token) {
+          localStorage.setItem("twiggy_refresh_token", res.refresh_token);
+        }
+        setToken(res.access_token);
+      } else {
+        const allergenList = allergens
+          .split(",")
+          .map((a) => a.trim())
+          .filter(Boolean);
+        const res = await apiFetch<{
+          access_token: string | null;
+          refresh_token?: string | null;
+        }>("/api/v1/auth/register", null, {
+          method: "POST",
+          body: JSON.stringify({ name, email, password, city, diet, allergens: allergenList }),
+        });
+        if (res.access_token) {
+          localStorage.setItem("twiggy_token", res.access_token);
+          if (res.refresh_token) {
+            localStorage.setItem("twiggy_refresh_token", res.refresh_token);
+          }
+          setToken(res.access_token);
+        } else {
+          setStatusMessage("Account created! Confirm your email, then sign in here to finish connecting.");
+          setAuthMode("login");
+        }
       }
-      setToken(res.access_token);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Sign in failed.");
+      setError(err instanceof Error ? err.message : authMode === "login" ? "Sign in failed." : "Account creation failed.");
     } finally {
       setLoginLoading(false);
     }
@@ -206,7 +236,20 @@ function ConsentContent() {
 
         {authorizationId && !token && authChecked && (
           <form onSubmit={handleLogin} className="space-y-3">
-            <p className="text-sm text-[#CFCFCF]">Sign in with your Twiggy Genie account to continue.</p>
+            <p className="text-sm text-[#CFCFCF]">
+              {authMode === "login"
+                ? "Sign in with your Twiggy Genie account to continue."
+                : "Create a Twiggy Genie account to authorize this MCP client."}
+            </p>
+            {authMode === "register" && (
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Full Name"
+                className="w-full rounded-xl border border-[#303030] bg-[#1B1B1B] px-3.5 py-2.5 text-sm text-white focus:border-[#F5A623] focus:outline-none"
+              />
+            )}
             <input
               required
               type="email"
@@ -218,17 +261,66 @@ function ConsentContent() {
             <input
               required
               type="password"
+              minLength={authMode === "register" ? 6 : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Password"
+              placeholder={authMode === "register" ? "Password (min 6 chars)" : "Password"}
               className="w-full rounded-xl border border-[#303030] bg-[#1B1B1B] px-3.5 py-2.5 text-sm text-white focus:border-[#F5A623] focus:outline-none"
             />
+            {authMode === "register" && (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <select
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="rounded-xl border border-[#303030] bg-[#1B1B1B] px-3 py-2.5 text-sm text-white focus:border-[#F5A623] focus:outline-none"
+                  >
+                    {["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={diet}
+                    onChange={(e) => setDiet(e.target.value as "veg" | "nonveg" | "jain" | "eggetarian")}
+                    className="rounded-xl border border-[#303030] bg-[#1B1B1B] px-3 py-2.5 text-sm text-white focus:border-[#F5A623] focus:outline-none"
+                  >
+                    <option value="veg">Veg</option>
+                    <option value="jain">Jain</option>
+                    <option value="eggetarian">Eggetarian</option>
+                    <option value="nonveg">Non-Veg</option>
+                  </select>
+                </div>
+                <input
+                  value={allergens}
+                  onChange={(e) => setAllergens(e.target.value)}
+                  placeholder="Allergens (comma-separated, e.g. peanut, dairy)"
+                  className="w-full rounded-xl border border-[#303030] bg-[#1B1B1B] px-3.5 py-2.5 text-sm text-white focus:border-[#F5A623] focus:outline-none"
+                />
+              </>
+            )}
             <button
               type="submit"
               disabled={loginLoading}
               className="w-full rounded-xl bg-[#F5A623] px-4 py-2.5 text-sm font-semibold text-black transition hover:bg-[#ffba42] disabled:opacity-60"
             >
-              {loginLoading ? "Signing in..." : "Sign In & Continue"}
+              {loginLoading
+                ? "Please wait..."
+                : authMode === "login"
+                  ? "Sign In & Continue"
+                  : "Create Account & Continue"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStatusMessage(null);
+                setAuthMode((prev) => (prev === "login" ? "register" : "login"));
+              }}
+              className="w-full pt-1 text-center text-xs font-medium text-[#F5A623] hover:underline"
+            >
+              {authMode === "login" ? "Don't have an account? Create Account" : "Already have an account? Back to Sign In"}
             </button>
           </form>
         )}
