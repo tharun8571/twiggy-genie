@@ -46,6 +46,39 @@ The platform consists of three tightly integrated components:
 | **Redis Health** | `https://twiggy-genie-backend-production-f258a11b.up.railway.app/health/redis` |
 | **Interactive API Docs** | `https://twiggy-genie-backend-production-f258a11b.up.railway.app/docs` |
 
+### Test Logins & Evaluator Access
+- **Live Demo Account (Web App / Text Chat / Voice / OAuth Consent):**
+  | Field | Value |
+  |---|---|
+  | **Email** | `demologin@gmail.com` |
+  | **Password** | `demo#2026` |
+  | **Profile** | `Bengaluru` · `veg` · Allergen: `peanut` · Default budget: `₹500` · Sample address: `12 MG Road, Indiranagar, Bengaluru 560038` |
+
+  *(Throwaway demo account for reviewers only; you can also click **Sign In → Create Account** to register your own isolated account — email confirmation is disabled.)*
+- **Automated Test / MCP Bearer Token (`POST /api/eval/token`):** Provisions a fresh isolated user with custom `{diet, allergens, city, budget}` and returns a Bearer token usable on both REST APIs and `/mcp/`:
+  ```bash
+  curl -X POST "https://twiggy-genie-backend-production-f258a11b.up.railway.app/api/eval/token" \
+    -H "Content-Type: application/json" \
+    -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+  ```
+
+### Feature Status
+| Track | Feature | Status | Notes |
+|---|---|---|---|
+| **M1** | Auth & User Profile (`veg`/`jain`/`eggetarian`/`nonveg`, allergens, budget, address) | ✅ Complete | Supabase Auth + `POST /api/eval/token` + profile tools |
+| **M2** | Commerce API (search, filters, ETA, multi-restaurant cart, orders, simulator) | ✅ Complete | 120 restaurants, 3,000 dishes, `PLACED → DELIVERED` |
+| **M3** | Remote MCP Server (`/mcp/`, Streamable HTTP, per-user auth, confirmation flow) | ✅ Complete | 15 typed tools, Bearer + Supabase OAuth 2.1 (`ES256` JWKS) |
+| **M4** | Genie AI Agent (Google ADK, multi-turn, clarification, preview, confirmation) | ✅ Complete | Live `Native \| MCP` toggle, structured dish/restaurant cards |
+| **M5** | Code-Enforced Guardrails (diet, allergens, `> ₹2,000`, prompt injection, redaction) | ✅ Complete | Input, pre-tool, service-layer, and output guards |
+| **M6** | Reproducible Evaluation Harness (`>=25` intents, metrics, cost, report) | ✅ Complete | **100.00% (`25/25 PASS`)**, `0` violations, `~$0.11` |
+| **G1** | Streaming Responses & Visible Tool-Call Trace | ✅ Complete | SSE chat with tool pills & `NATIVE`/`MCP` badge |
+| **G2** | Preference Memory | ✅ Complete | `genie_user_memories` injected into agent context |
+| **G3** | Live Order Tracking (SSE) | ✅ Complete | `GET /api/v1/orders/{id}/events` with `Last-Event-ID` |
+| **Bonus** | Voice Ordering (Gemini Live `gemini-3.8-live`) | ✅ Complete | Proactive greeting, 16 tools incl. `end_voice_call`, dish cards |
+| **Bonus** | Group Orders (Shared Invite Links) | ✅ Complete | Hashed invite tokens, live SSE cart, organizer checkout |
+| **Bonus** | Time & Weather Suggestions | ✅ Complete | Local time/meal period + Open-Meteo weather (cached) |
+| **Bonus** | Hinglish Support | ✅ Complete | Natural multilingual prompting *(no separate eval slice)* |
+
 ---
 
 ## 4. Tech Stack
@@ -133,7 +166,7 @@ twiggy-genie/
 │       ├── main.py                  # FastAPI entry, CORS, /mcp mount, OAuth discovery
 │       ├── agent/
 │       │   ├── genie_agent.py       # ADK LlmAgent, Runner, fallback session service
-│       │   ├── adk_tools.py         # 13 native in-process ADK tools
+│       │   ├── adk_tools.py         # 15 native in-process ADK tools
 │       │   └── prompts.py           # Genie system prompt & rules
 │       ├── api/
 │       │   ├── dependencies.py      # get_bearer_token, get_current_user
@@ -141,13 +174,13 @@ twiggy-genie/
 │       │                            # agent, threads, memories, oauth, group_orders, eval
 │       ├── core/                    # config, database, redis_client, supabase, exceptions
 │       ├── guardrails/              # input_gateway, tool_gateway, output_validator
-│       ├── mcp/                     # server (13 tools), auth (Bearer + OAuth + JWKS), context
+│       ├── mcp/                     # server (15 tools), auth (Bearer + OAuth + JWKS), context
 │       ├── models/                  # user, restaurant, dish, cart, order, order_confirmation,
 │       │                            # conversation, group_order
 │       ├── observability/           # langsmith_tracing
 │       ├── services/                # auth, cart, order, restaurant, dietary, food_cards,
 │       │                            # user, group_order, memory, context, weather, cache, simulator
-│       └── voice/                   # Gemini Live router & tool_bridge (14 tools incl. end_voice_call)
+│       └── voice/                   # Gemini Live router & tool_bridge (16 tools incl. end_voice_call)
 └── web/
     ├── Dockerfile                   # Multi-stage Node 20-alpine Next.js build
     ├── next.config.ts               # Cloudinary image remotePattern
@@ -478,7 +511,7 @@ or on guardrail/domain error:
 2. Select **Transport Type:** `Streamable HTTP`.
 3. Enter URL: `https://twiggy-genie-backend-production-f258a11b.up.railway.app/mcp/`.
 4. Either click **Connect** to trigger the **OAuth 2.1 Supabase consent popup**, OR paste a raw token from `/api/eval/token` in **Authentication → Bearer Token**.
-5. Verify all **13 tools** appear and run `search_restaurants` (or `get_user_profile`).
+5. Verify all **15 tools** appear and run `search_restaurants` (or `get_user_profile`).
 
 ---
 
@@ -491,7 +524,7 @@ Implemented in `backend/app/agent/genie_agent.py` using **Google ADK `LlmAgent`*
 Powered by `gemini-3.5-flash-lite` with injected user profile context (name, city, diet, allergens, budget, local time/meal period) and saved preference memories.
 
 ### Tool Calling
-Users can switch live in the UI between two identical **13-tool** backends:
+Users can switch live in the UI between two identical **15-tool** backends:
 - **Native Mode (`adk_tools.py`):** Direct in-process Python calls for lowest latency.
 - **MCP Mode (`McpToolset`):** Remote Streamable HTTP calls to `/mcp/` demonstrating true protocol interoperability.
 
@@ -797,7 +830,7 @@ python -m pytest -v
 
 ### Test Results
 - **Live M6 evaluation:** **`100.00%` (`25/25 PASS`, `0` violations)**
-- **Live Railway smoke tests verified:** `/health` (`200`), `/health/db` (`200`), `/health/redis` (`200`), `/api/v1/restaurants` (`200`), `/api/eval/token` (`200`), `/mcp/` (`401` unauth, `200` `initialize` + `tools/list` with `11` tools before pushing the new `get_user_profile`/`update_user_profile` tools), `POST /api/v1/threads/{id}/messages` (`200` SSE streaming in MCP mode), web frontend (`200`).
+- **Live Railway smoke tests verified:** `/health` (`200`), `/health/db` (`200`), `/health/redis` (`200`), `/api/v1/restaurants` (`200`), `/api/eval/token` (`200`), `/mcp/` (`401` unauth, `200` `initialize` + `tools/list` with **`15` tools** exact, no `307` redirect on `/mcp`), `POST /api/v1/threads/{id}/messages` (`200` SSE streaming in MCP mode), web frontend (`200`).
 - **Dish image audit:** **`3,000 / 3,000` (100.00%)** matched on Cloudinary (`0` Unsplash URLs remaining).
 
 ---
@@ -888,7 +921,19 @@ All screenshots below were captured live from the locally running server (`http:
 
 ---
 
-## 23. Author
+## 23. AI Usage Log
+
+| Area | AI Tool Used | How It Assisted | Human Review & Verification |
+|---|---|---|---|
+| **Backend & API Scaffolding** | Google Antigravity (Gemini) | Drafting FastAPI routes, SQLAlchemy models, Pydantic schemas, and Alembic migrations | Reviewed schema rules, constraints, and per-user isolation against `problem_statement.md` |
+| **MCP Server & OAuth 2.1** | Google Antigravity (Gemini) | Configuring FastMCP Streamable HTTP, `/mcp` path middleware, `ES256` JWKS fallback, and `/oauth/consent` UI | Enabled Supabase OAuth 2.1 Server + DCR manually; verified live `/mcp/` `initialize` & `tools/list` (15 tools) |
+| **Guardrails & Tool Parity** | Google Antigravity (Gemini) | Implementing input/tool/output gateways, multi-restaurant closed-item handling, and profile tool guards | Verified with offline pytest suites and manual edge-case testing |
+| **Frontend, Voice & Media** | Google Antigravity (Gemini) | Next.js components (`McpConnectModal`, `ChatFoodCards`, `CartDrawer`), Gemini Live voice hooks, and Cloudinary image mapping | Tested UI flows, voice ordering, and `tsc --noEmit`; curated food imagery |
+| **Evaluations & Deployment** | Google Antigravity (Gemini) | Building M6 eval harness (`evaluate_agent.py`), debugging Railway Docker `PORT` & IPv4 Session Pooler, and updating docs | Ran real M6 evals (`25/25 PASS`, `0` violations), configured Railway/Supabase env vars, verified live URLs |
+
+---
+
+## 24. Author
 
 ### Developer Information
 - **Name:** Tharun Kumar
@@ -905,6 +950,6 @@ All screenshots below were captured live from the locally running server (`http:
 
 ---
 
-## 24. License
+## 25. License
 
 *(Specify your preferred license, e.g., MIT License — add a `LICENSE` file if publishing under MIT.)*
