@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUp, Brain, MessageSquare, Mic, Plus, Sparkles, Trash2, Wrench, X } from "lucide-react";
+import { ArrowUp, Brain, MessageSquare, Mic, Plug, Plus, Sparkles, Trash2, Wrench, X } from "lucide-react";
 import { API_BASE, apiFetch, tryRefreshToken } from "@/lib/api";
 import { VoicePanel } from "@/components/voice/VoicePanel";
 import { ChatFoodCards, FoodCardGroup } from "@/components/ChatFoodCards";
+import { McpConnectModal } from "@/components/McpConnectModal";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -115,6 +116,7 @@ export function GenieChat({
   const suggestedPrompts = buildSuggestedPrompts(userCity, userDiet, userBudget);
   const [open, setOpen] = useState(inline);
   const [internalSidebarOpen, setInternalSidebarOpen] = useState(false);
+  const [mcpGuideOpen, setMcpGuideOpen] = useState(false);
   const sidebarOpen = controlledSidebarOpen ?? internalSidebarOpen;
   const setSidebarOpen = useCallback(
     (next: boolean) => {
@@ -730,8 +732,17 @@ export function GenieChat({
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     placeholder="Ask Genie to order food..."
-                    className="flex-1 bg-transparent px-1 text-sm text-white placeholder-[#7A7A7A] focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent px-1 text-sm text-white placeholder-[#7A7A7A] focus:outline-none"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMcpGuideOpen(true)}
+                    title="How to connect Twiggy Genie MCP Server"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#303030] bg-[#1E1E1E] px-2.5 text-[11px] font-medium text-[#E0E0E0] transition hover:border-[#F5A623] hover:text-[#F5A623]"
+                  >
+                    <Plug className="h-3 w-3 text-[#F5A623]" />
+                    <span className="hidden sm:inline">MCP Server</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setVoiceOpen(true)}
@@ -754,6 +765,8 @@ export function GenieChat({
           </div>
         </div>
       )}
+
+      <McpConnectModal open={mcpGuideOpen} onClose={() => setMcpGuideOpen(false)} token={token} />
 
       <VoicePanel
         open={voiceOpen}
